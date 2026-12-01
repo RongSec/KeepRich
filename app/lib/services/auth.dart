@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../models.dart';
 import 'accounts.dart';
 import 'api.dart';
+import 'data_bus.dart';
 import 'device_auth.dart';
 import 'device_identity.dart';
 
@@ -230,6 +231,11 @@ class AuthState extends ChangeNotifier {
     _user = me.data;
     lastLoginError = null;
     sessionExpireReason = null;
+    // 登录成功即广播一次数据变更，让仍在错误态/旧数据的页面重新拉取，
+    // 避免「指纹已经进去了，页面还是登录已失效」。
+    try {
+      markDataChanged();
+    } catch (_) {}
     try {
       await _rememberLogin(result, me.data!);
     } catch (_) {

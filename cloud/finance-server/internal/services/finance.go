@@ -341,6 +341,12 @@ func (s *FinanceService) GetOverview(scope string, uid uint64, familyID *uint64)
 	// 恒等式（供「剩余待支配」弹窗自洽）：
 	//   CashPoolIncome − CashPoolTransfer − CashPoolExpense ≡ RemainingBudget
 	remaining := utils.Round2(totalCash - ledger.AutoInSum + ledger.RefundSum)
+	// 待支配是「还能拿来存钱的余额」，语义上不可能是负数：
+	// 转入桶的金额超过现金收入时（历史导入/一次性大额转入）会算出负值，
+	// 这里钳到 0，避免页面出现 -215.89 这种说不通的数字。
+	if remaining < 0 {
+		remaining = 0
+	}
 
 	// 大件前 5 + 预估月数（可用现金 = 待支配 + 消费额度桶余额，两者都可支付大件）
 	top, _ := s.topPurchaseProjections(scope, uid, familyID, utils.Round2(remaining+ledger.Balance), plan)

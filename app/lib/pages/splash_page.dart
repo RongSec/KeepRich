@@ -23,6 +23,12 @@ class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
   late Animation<double> _fadeAnim;
   late Animation<Offset> _slideAnim1;
   late Animation<Offset> _slideAnim2;
+  Timer? _minTimer;
+  Timer? _safetyTimer;
+  VoidCallback? _authListener;
+  bool _minElapsed = false;
+  bool _ready = false;
+  bool _navigated = false;
 
   @override
   void initState() {
@@ -59,29 +65,72 @@ class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
       if (mounted) _slideController.forward();
     });
 
-    // 3.2 秒后跳转
-    Timer(const Duration(milliseconds: 3200), () async {
-      if (!mounted) return;
-      final auth = context.read<AuthState>();
-      if (auth.isLoggedIn) {
-        // 桌面小卡片深链：加号直达记账并直接弹出表单，其余进总览
-        String dest = '/overview';
-        try {
-          final uri = await HomeWidget.initiallyLaunchedFromHomeWidget();
-          if (uri != null && (uri.host == 'new' || uri.host == 'bookkeeping')) {
-            dest = '/bookkeeping';
-            BookkeepingPage.requestAdd();
-          }
-        } catch (_) {}
-        if (mounted) context.go(dest);
-      } else {
-        context.go('/login');
-      }
+    // 跳转时机：登录态一就绪就走，最短 700ms、最长 5 秒
+    _startGate();
+  }
+
+  /// 开屏只做一次短动画：登录态一就绪就跳，不再固定等 3.2 秒。
+  /// 最短展示 700ms（避免闪一下就跳），最长 5 秒兜底。
+  /// 用「计时器 + 监听」而不是轮询等待，结束时能把计时器全部取消，
+  /// 否则 widget 测试会因为残留 Timer 判失败。
+  void _startGate() {
+    _minTimer = Timer(const Duration(milliseconds: 700), () {
+      _minElapsed = true;
+      _go();
     });
+    _safetyTimer = Timer(const Duration(seconds: 5), () {
+      _ready = true;
+      _go();
+    });
+    final auth = context.read<AuthState>();
+    if (!auth.loading) {
+      _ready = true;
+      _go();
+    } else {
+      _authListener = () {
+        if (!auth.loading) {
+          _ready = true;
+          _go();
+        }
+      };
+      auth.addListener(_authListener!);
+    }
+  }
+
+  Future<void> _go() async {
+    if (_navigated || !_minElapsed || !_ready || !mounted) return;
+    _navigated = true;
+    _minTimer?.cancel();
+    _safetyTimer?.cancel();
+    if (_authListener != null) {
+      context.read<AuthState>().removeListener(_authListener!);
+    }
+    final auth = context.read<AuthState>();
+    if (auth.isLoggedIn) {
+      // 桌面小卡片深链：加号直达记账并直接弹出表单，其余进总览
+      String dest = '/overview';
+      try {
+        final uri = await HomeWidget.initiallyLaunchedFromHomeWidget();
+        if (uri != null && (uri.host == 'new' || uri.host == 'bookkeeping')) {
+          dest = '/bookkeeping';
+          BookkeepingPage.requestAdd();
+        }
+      } catch (_) {}
+      if (mounted) context.go(dest);
+    } else {
+      if (mounted) context.go('/login');
+    }
   }
 
   @override
   void dispose() {
+    _minTimer?.cancel();
+    _safetyTimer?.cancel();
+    if (_authListener != null) {
+      try {
+        context.read<AuthState>().removeListener(_authListener!);
+      } catch (_) {}
+    }
     _fadeController.dispose();
     _slideController.dispose();
     _ringController.dispose();

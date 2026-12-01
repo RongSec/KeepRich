@@ -54,8 +54,16 @@ class _OverviewPageState extends State<OverviewPage> {
       _loading = true;
       _error = null;
     });
-    final r = await ApiClient.instance.overview(scope: _scope);
+    var r = await ApiClient.instance.overview(scope: _scope);
     if (!mounted) return;
+    if (!r.ok) {
+      // 先自动重试一次：多半是 token 刚换新 / 网络抖动，
+      // 直接停在错误页会让用户以为「指纹登录没生效」。
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      if (!mounted) return;
+      r = await ApiClient.instance.overview(scope: _scope);
+      if (!mounted) return;
+    }
     if (!r.ok) {
       setState(() {
         _error = r.message;
@@ -134,7 +142,22 @@ class _OverviewPageState extends State<OverviewPage> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
-              ? Center(child: Text(_error!))
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(_error!, textAlign: TextAlign.center),
+                        const SizedBox(height: 14),
+                        FilledButton(
+                          onPressed: _load,
+                          child: const Text('重试'),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
               :               RefreshIndicator(
                   onRefresh: _load,
                   child: ListView(
@@ -1078,9 +1101,11 @@ class _OverviewPageState extends State<OverviewPage> {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: TextStyle(color: AppTheme.textDim)),
+          // 标签允许换行并让出空间，否则长标签 + 长金额会把行撑出弹窗（右侧溢出）
+          Expanded(child: Text(label, style: TextStyle(color: AppTheme.textDim))),
+          const SizedBox(width: 12),
           Text(value,
               style: TextStyle(fontWeight: FontWeight.w600, color: color)),
         ],
