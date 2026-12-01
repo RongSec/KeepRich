@@ -223,9 +223,11 @@ func TestOverviewConsumptionFieldsAndGetOverview(t *testing.T) {
 		t.Fatalf("monthConsumableLeft = %.2f，应等于 consumptionBalance = %.2f",
 			ov.MonthConsumableLeft, ov.ConsumptionBalance)
 	}
-	// 剩余待支配 = 现金池 − 自动入账累计 + 回流累计 = 10000 − 2500 + 0
-	if ov.RemainingBudget != 7500 {
-		t.Fatalf("remainingBudget = %.2f，期望 7500.00", ov.RemainingBudget)
+	// 剩余待支配 = 真实现金 = 工资 10000 − 消费额度桶实际花掉的 300 = 9700
+	// 消费额度（2500 的预算）不扣现金：它是「本月可花多少」的动态上限，
+	// 不是资金流出，扣掉会让现金池凭空变少。
+	if ov.RemainingBudget != 9700 {
+		t.Fatalf("remainingBudget = %.2f，期望 9700.00（额度不扣现金）", ov.RemainingBudget)
 	}
 	// 构成明细恒等式（供「剩余待支配」弹窗自洽）
 	balance := ov.CashPoolIncome - ov.CashPoolTransfer - ov.CashPoolExpense

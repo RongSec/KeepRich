@@ -960,8 +960,9 @@ class _OverviewPageState extends State<OverviewPage> {
   /// "剩余待支配"弹窗：现金池口径明细
   ///
   /// 待支配 = 工资 + 意外收入 + 投资收益 + 过往存款（进现金池）
-  ///        − 分配进桶（转账）− 现金来源的支出
-  /// 花桶的钱只扣桶余额，不影响待支配；公积金有独立账户，不参与。
+  ///        − 分配进桶（转账）− 实际支出（含消费额度桶花的钱）
+  /// 消费额度是「本月可花多少」的动态预算，不从现金里扣；
+  /// 真正花出去的钱才扣。公积金有独立账户，不参与。
   Future<void> _showDisposableDetail(BuildContext context) async {
     if (_ov == null) return;
     final ov = _ov!;
@@ -986,15 +987,13 @@ class _OverviewPageState extends State<OverviewPage> {
                       fontWeight: FontWeight.w600, color: AppTheme.textDim)),
               _detailRow('  工资 + 意外收入 + 投资收益 + 过往存款',
                   f.format(ov.cashPoolIncome), Colors.green),
-              _detailRow('  结转回流（消费额度月末结转）',
-                  f.format(ov.consumptionRefund), Colors.green),
               const Divider(),
               Text('已分配与已支出（累计）',
                   style: TextStyle(
                       fontWeight: FontWeight.w600, color: AppTheme.textDim)),
               _detailRow('  分配进桶（储蓄/投资/应急/养老）',
                   f.format(ov.cashPoolTransfer), Colors.orange),
-              _detailRow('  现金来源的支出',
+              _detailRow('  实际支出（含消费额度桶里花的）',
                   f.format(ov.cashPoolExpense), Colors.red),
               const Divider(),
               _detailRow('剩余待支配（现金池余额）', f.format(ov.remainingBudget),

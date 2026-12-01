@@ -120,15 +120,15 @@ func seedSalary(t *testing.T, uid uint64) {
 func TestTransferOverBudgetRejected(t *testing.T) {
 	_, uid := txTestDB(t)
 	seedSalary(t, uid)
-	// 待支配 = 10000 − 自动入账 2500 = 7500
+	// 待支配 = 10000（消费额度 2500 只是预算，不扣现金）
 	w := callJSON(t, uid, "POST",
-		`{"scope":"personal","type":"transfer","category":"transfer_saving","amount":8000}`,
+		`{"scope":"personal","type":"transfer","category":"transfer_saving","amount":11000}`,
 		CreateTx, nil)
 	resp := decodeResp(t, w)
 	if w.Code != 400 {
 		t.Fatalf("超额存钱应被拒，实际 %d（%s）", w.Code, w.Body.String())
 	}
-	want := "待支配余额不足：当前 7500.00 元，本次存钱 8000.00 元"
+	want := "待支配余额不足：当前 10000.00 元，本次存钱 11000.00 元"
 	if resp.Message != want {
 		t.Fatalf("文案 = %q，期望 %q", resp.Message, want)
 	}
@@ -137,10 +137,10 @@ func TestTransferOverBudgetRejected(t *testing.T) {
 	}
 	// 边界内放行
 	w2 := callJSON(t, uid, "POST",
-		`{"scope":"personal","type":"transfer","category":"transfer_saving","amount":7500}`,
+		`{"scope":"personal","type":"transfer","category":"transfer_saving","amount":10000}`,
 		CreateTx, nil)
 	if w2.Code != 200 {
-		t.Fatalf("7500 存钱应放行，实际 %d（%s）", w2.Code, w2.Body.String())
+		t.Fatalf("10000 存钱应放行，实际 %d（%s）", w2.Code, w2.Body.String())
 	}
 	// 存钱后待支配清零
 	if got := overview(t, uid).RemainingBudget; got != 0 {
@@ -168,9 +168,10 @@ func TestExpenseFromConsumptionAccepted(t *testing.T) {
 	if ov.ConsumptionSpend != 500 {
 		t.Fatalf("消费桶本月支出 = %.2f，期望 500.00", ov.ConsumptionSpend)
 	}
-	// 待支配不受桶内支出影响（仍为 7500）
-	if ov.RemainingBudget != 7500 {
-		t.Fatalf("待支配 = %.2f，期望 7500.00（花桶不扣待支配）", ov.RemainingBudget)
+	// 消费额度桶里花掉的也是真钱：待支配 = 10000 − 500 = 9500
+	// （额度本身不扣现金，但真实支出要扣）
+	if ov.RemainingBudget != 9500 {
+		t.Fatalf("待支配 = %.2f，期望 9500.00", ov.RemainingBudget)
 	}
 }
 

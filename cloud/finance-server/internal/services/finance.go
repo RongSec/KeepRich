@@ -334,13 +334,18 @@ func (s *FinanceService) GetOverview(scope string, uid uint64, familyID *uint64)
 	// 口径（文档口径对齐）：工资、意外收入、投资收益、过往存款进入待支配（现金池）；
 	// 分配进桶（transfer）后即从待支配扣除；花桶的钱只扣桶余额，不再扣减待支配；
 	// 只有直接花现金的钱才扣减待支配；公积金有独立账户，不进入待支配。
-	// v0.5.1 消费额度桶：每月自动入账「视为从待支配转入」→ 从现金池扣减（AutoInSum）；
-	// 月末结转回流累计（RefundSum，仅已结束月份）回到待支配 → 加回。
-	//   RemainingBudget = totalCash − ledger.AutoInSum + ledger.RefundSum
-	//   即契约口径「现金池 + 历史结转回流」：现金池这里指扣除消费额度自动入账后的余额。
+	// 消费额度（AutoInSum / RefundSum）只影响「还能花多少」这个预算，
+	// **不从现金池扣减**：额度是动态重算的预算，不是资金流出。
+	//   RemainingBudget = totalCash − 消费额度桶实际支出
+	//   totalCash 已扣「转入桶 + 非消费额度来源的支出」，这里补扣额度桶花掉的真钱。
 	// 恒等式（供「剩余待支配」弹窗自洽）：
 	//   CashPoolIncome − CashPoolTransfer − CashPoolExpense ≡ RemainingBudget
-	remaining := utils.Round2(totalCash - ledger.AutoInSum + ledger.RefundSum)
+	// 待支配 = 真实现金，**不扣消费额度**。
+	// 消费额度是「本月可花多少」的动态预算（工资 × 比例），不是一笔支出；
+	// 把它当支出扣掉，等于把一个"上限"当成"已花掉的钱"，
+	// 工资到账前转走的现金就会被重复计算，现金池凭空变负。
+	// 真正让现金变少的只有：转入桶 + 实际花钱（含消费额度桶里花的）。
+	remaining := utils.Round2(totalCash - consumptionExp)
 	// 注意：这里不钳制负值。负数是真实现金池透支的信号，
 	// 归零会把"分配超了多少钱"这个事实藏起来（用户明确要求不要简单归零）。
 	// 根因见 ConsumptionLedger：消费额度按月扣减，而当月工资尚未入账时
@@ -445,8 +450,8 @@ func (s *FinanceService) GetOverview(scope string, uid uint64, familyID *uint64)
 		RemainingBudget:     remaining,
 		CashPoolIncome:      utils.Round2(incomeSum - nonSalaryIncome),
 		// 累计分配进桶净额 = 存钱转账 + 消费额度自动入账 − 月末结转回流
-		CashPoolTransfer:     utils.Round2(totalTransfer + ledger.AutoInSum - ledger.RefundSum),
-		CashPoolExpense:      utils.Round2(cumulativeExpense),
+		CashPoolTransfer:     utils.Round2(totalTransfer),
+		CashPoolExpense:      utils.Round2(cumulativeExpense + consumptionExp),
 		FutureWealth:         wealthProduct, // 未来财富（仅未来利益折现，不含债务）
 		Allocation:           alloc,
 		TopPurchases:         top,
