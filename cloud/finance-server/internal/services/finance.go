@@ -341,12 +341,10 @@ func (s *FinanceService) GetOverview(scope string, uid uint64, familyID *uint64)
 	// 恒等式（供「剩余待支配」弹窗自洽）：
 	//   CashPoolIncome − CashPoolTransfer − CashPoolExpense ≡ RemainingBudget
 	remaining := utils.Round2(totalCash - ledger.AutoInSum + ledger.RefundSum)
-	// 待支配是「还能拿来存钱的余额」，语义上不可能是负数：
-	// 转入桶的金额超过现金收入时（历史导入/一次性大额转入）会算出负值，
-	// 这里钳到 0，避免页面出现 -215.89 这种说不通的数字。
-	if remaining < 0 {
-		remaining = 0
-	}
+	// 注意：这里不钳制负值。负数是真实现金池透支的信号，
+	// 归零会把"分配超了多少钱"这个事实藏起来（用户明确要求不要简单归零）。
+	// 根因见 ConsumptionLedger：消费额度按月扣减，而当月工资尚未入账时
+	// 扣减额为 0，此期间的存钱不受额度约束，等工资到账后额度补扣 → 现金池转负。
 
 	// 大件前 5 + 预估月数（可用现金 = 待支配 + 消费额度桶余额，两者都可支付大件）
 	top, _ := s.topPurchaseProjections(scope, uid, familyID, utils.Round2(remaining+ledger.Balance), plan)
