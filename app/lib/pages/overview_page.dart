@@ -71,6 +71,10 @@ class _OverviewPageState extends State<OverviewPage>
       _loading = true;
       _error = null;
     });
+    // 图表与概览**并行**发起，且概览一到就出画面（图表后到再补），
+    // 少一次串行往返，首屏就能早几百毫秒看到数字。
+    final chartF =
+        ApiClient.instance.overviewChart(scope: _scope, period: _chartPeriod);
     var r = await ApiClient.instance.overview(scope: _scope);
     if (!mounted) return;
     if (!r.ok) {
@@ -88,14 +92,15 @@ class _OverviewPageState extends State<OverviewPage>
       });
       return;
     }
-    final cr = await ApiClient.instance
-        .overviewChart(scope: _scope, period: _chartPeriod);
-    if (!mounted) return;
     setState(() {
       _ov = r.data;
-      _chart = cr.ok ? cr.data : null;
       _loading = false;
     });
+    final cr = await chartF;
+    if (!mounted) return;
+    if (cr.ok && cr.data != null) {
+      setState(() => _chart = cr.data);
+    }
     // 同步桌面小卡片（失败不影响主流程，服务内部已兜底）。
     // 卡片显示「剩余可消费 / 当月已消费」，家庭/个人两口径都写入，
     // 卡片上切换范围时原生侧换 key 读取，因此这里顺带取另一口径的数据。
