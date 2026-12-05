@@ -51,20 +51,29 @@
                 android:textColor="@color/widget_label"
                 android:textSize="11sp" />
 
+            <!-- 眼睛：图标仍 13dp，但点击热区放大到 26dp，避免点不中 -->
             <ImageView
                 android:id="@+id/widget_eye"
-                android:layout_width="13dp"
-                android:layout_height="13dp"
-                android:layout_marginStart="4dp"
+                android:layout_width="26dp"
+                android:layout_height="26dp"
+                android:padding="6dp"
+                android:layout_marginStart="2dp"
                 android:contentDescription="隐藏金额"
                 android:src="@drawable/widget_eye" />
+
+            <!-- 撑开：把家庭/个人切换推到行尾，远离眼睛 -->
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
 
             <TextView
                 android:id="@+id/widget_scope"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
                 android:maxLines="1"
+                android:paddingStart="6dp"
+                android:paddingEnd="2dp"
                 android:text="家庭"
                 android:textColor="@color/widget_accent"
                 android:textSize="11sp" />

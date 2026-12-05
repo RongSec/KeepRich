@@ -44,19 +44,28 @@
                 android:textColor="@color/widget_label"
                 android:textSize="13sp" />
 
+            <!-- 眼睛：图标仍 17dp，点击热区放大到 30dp -->
             <ImageView
                 android:id="@+id/widget_eye"
-                android:layout_width="17dp"
-                android:layout_height="17dp"
-                android:layout_marginStart="7dp"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
+                android:padding="6dp"
+                android:layout_marginStart="4dp"
                 android:contentDescription="隐藏金额"
                 android:src="@drawable/widget_eye" />
+
+            <!-- 撑开：切换按钮贴行尾，避免和眼睛误触 -->
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
 
             <TextView
                 android:id="@+id/widget_scope"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
+                android:paddingStart="8dp"
+                android:paddingEnd="2dp"
                 android:text="家庭"
                 android:textColor="@color/widget_accent"
                 android:textSize="13sp" />
