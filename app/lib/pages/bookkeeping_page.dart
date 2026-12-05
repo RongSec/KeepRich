@@ -326,7 +326,10 @@ class _BookkeepingPageState extends State<BookkeepingPage> {
             _tabType = type;
             _category = null; // 切换 tab 清空分类筛选
           });
-              },
+          // 换页签必须重新拉这一类的账单，否则列表还停在上一个类型
+          // （表现为「暂无记录」，得手动下拉才出来）
+          _load(reset: true);
+        },
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 10),
           child: Column(
@@ -1444,20 +1447,24 @@ class _AddTxSheetState extends State<_AddTxSheet> {
           runSpacing: 6,
           children: [
             if (plan.saving > 0)
-              _ratioChip('储蓄 ${(plan.saving * 100).round()}%', plan.saving),
+              _ratioChip('储蓄 ${(plan.saving * 100).round()}%', plan.saving,
+                  TxCategory.transferToSaving),
             if (plan.investment > 0)
-              _ratioChip('投资 ${(plan.investment * 100).round()}%', plan.investment),
+              _ratioChip('投资 ${(plan.investment * 100).round()}%',
+                  plan.investment, TxCategory.transferToInvestment),
             if (plan.emergency > 0)
-              _ratioChip('应急 ${(plan.emergency * 100).round()}%', plan.emergency),
+              _ratioChip('应急 ${(plan.emergency * 100).round()}%',
+                  plan.emergency, TxCategory.transferToEmergency),
             if (plan.pension > 0)
-              _ratioChip('养老 ${(plan.pension * 100).round()}%', plan.pension),
+              _ratioChip('养老 ${(plan.pension * 100).round()}%', plan.pension,
+                  TxCategory.transferToPension),
           ],
         ),
       ],
     );
   }
 
-  Widget _ratioChip(String label, double ratio) {
+  Widget _ratioChip(String label, double ratio, String category) {
     return ActionChip(
       label: Text(label),
       onPressed: () {
@@ -1465,7 +1472,13 @@ class _AddTxSheetState extends State<_AddTxSheet> {
         var v = (_monthlyIncome * ratio / 10).roundToDouble() * 10;
         final bal = _pendingBalance;
         if (bal != null && v > bal) v = bal.floorToDouble();
-        _amount.text = v.toStringAsFixed(0);
+        // 快捷比例带类型：点「应急 5%」应同时把存钱类型切成应急，
+        // 否则填了金额但类型 UI 不变（钱会按旧类型进错桶）
+        setState(() {
+          _amount.text = v.toStringAsFixed(0);
+          _category = category;
+          _targetBucket = TxCategory.bucketFromTransfer[category];
+        });
       },
     );
   }
