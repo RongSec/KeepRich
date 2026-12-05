@@ -237,7 +237,8 @@ void main() {
       await tester.tap(find.text('保存'));
       await tester.pump();
       expect(txPosts, 0, reason: '超额存钱不得发到后端');
-      expect(find.textContaining('存钱金额超出待支配余额'), findsOneWidget);
+      // 校验提示现在会同时出现在行内红字与 SnackBar 里，故允许出现多次
+      expect(find.textContaining('存钱金额超出待支配余额'), findsWidgets);
       expect(find.text('记一笔 · 存钱'), findsOneWidget);
 
       // 金额回到余额内：内联红字消失，正常提交
@@ -309,7 +310,7 @@ void main() {
       await tester.tap(find.text('保存'));
       await tester.pump();
       expect(txPosts, 0, reason: '非消费桶超额不得发到后端');
-      expect(find.textContaining('可支配额度余额不足'), findsOneWidget);
+      expect(find.textContaining('可支配额度余额不足'), findsWidgets);
       await _burnPendingTimers(tester);
     });
 

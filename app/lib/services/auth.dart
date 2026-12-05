@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../models.dart';
@@ -55,6 +57,33 @@ class AuthState extends ChangeNotifier {
     } catch (_) {
       // 读不到本地登录态：按未登录处理
     }
+    if (!ApiClient.instance.hasToken) {
+      _loading = false;
+      notifyListeners();
+      return;
+    }
+    // 关键：先用**本地账号卡**恢复登录态，不等网络。
+    // 开屏和小组件直达要的是"快"：本地有卡就立刻进壳，
+    // 会话是否真的有效交给后台 _validateSession 校验，
+    // 失效了照样会走登录页（只是晚几百毫秒，不会让用户干等）。
+    final cached = _accounts.defaultAccount;
+    if (cached != null && cached.uid > 0) {
+      _user = UserProfile(
+        id: cached.uid,
+        username: cached.username,
+        nickname: cached.nickname,
+        avatar: cached.avatar,
+        email: '',
+        phone: '',
+        role: cached.role,
+        mfaEnabled: false,
+        disabled: false,
+      );
+      _loading = false;
+      notifyListeners();
+      unawaited(_validateSession());
+      return;
+    }
     if (ApiClient.instance.hasToken) {
       for (var attempt = 0; attempt < 3; attempt++) {
         try {
@@ -81,6 +110,32 @@ class AuthState extends ChangeNotifier {
     }
     _loading = false;
     notifyListeners();
+  }
+
+  /// 后台校验会话（不阻塞首屏）：成功就用服务端资料覆盖本地缓存，
+  /// 鉴权失败则清会话并回登录页。
+  Future<void> _validateSession() async {
+    for (var attempt = 0; attempt < 3; attempt++) {
+      try {
+        final r = await ApiClient.instance.me();
+        if (r.ok && r.data != null) {
+          _user = r.data;
+          notifyListeners();
+          return;
+        }
+        if (_isAuthCode(r.code)) {
+          ApiClient.instance.clearTokens();
+          await ApiClient.instance.clearPersisted();
+          _user = null;
+          notifyListeners();
+          return;
+        }
+      } catch (_) {}
+      if (attempt < 2) {
+        await Future<void>.delayed(
+            Duration(milliseconds: 300 * (attempt + 1)));
+      }
+    }
   }
 
   Future<_DeviceFields> _deviceFields() async {
@@ -256,6 +311,7 @@ class AuthState extends ChangeNotifier {
       nickname: user.nickname,
       avatar: user.avatar,
       hasDeviceCredential: result.deviceToken != null,
+      role: user.role,
     ));
     final token = result.deviceToken;
     if (token != null && token.isNotEmpty) {

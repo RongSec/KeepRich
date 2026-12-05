@@ -23,6 +23,7 @@ class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
   late Animation<double> _fadeAnim;
   late Animation<Offset> _slideAnim1;
   late Animation<Offset> _slideAnim2;
+  Future<Uri?>? _launchUri;
   Timer? _minTimer;
   Timer? _safetyTimer;
   VoidCallback? _authListener;
@@ -74,7 +75,11 @@ class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
   /// 用「计时器 + 监听」而不是轮询等待，结束时能把计时器全部取消，
   /// 否则 widget 测试会因为残留 Timer 判失败。
   void _startGate() {
-    _minTimer = Timer(const Duration(milliseconds: 700), () {
+    // 小组件 deeplink 查询与登录态检查**并行**：串行会让冷启动多等几百毫秒
+    _launchUri = HomeWidget.initiallyLaunchedFromHomeWidget()
+        .timeout(const Duration(milliseconds: 900), onTimeout: () => null)
+        .catchError((_) => null);
+    _minTimer = Timer(const Duration(milliseconds: 350), () {
       _minElapsed = true;
       _go();
     });
@@ -110,7 +115,8 @@ class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
       // 桌面小卡片深链：加号直达记账并直接弹出表单，其余进总览
       String dest = '/overview';
       try {
-        final uri = await HomeWidget.initiallyLaunchedFromHomeWidget();
+        final uri = await (_launchUri ??
+            HomeWidget.initiallyLaunchedFromHomeWidget());
         if (uri != null && (uri.host == 'new' || uri.host == 'bookkeeping')) {
           dest = '/bookkeeping';
           BookkeepingPage.requestAdd();

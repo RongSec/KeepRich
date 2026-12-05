@@ -15,6 +15,8 @@ class LocalAccount {
   final String avatar;
   final int lastLoginAt;
   final bool hasDeviceCredential;
+  /// 角色（admin / user）：开屏用本地缓存直接进壳时，需要它来决定是否显示管理入口
+  final String role;
 
   const LocalAccount({
     required this.uid,
@@ -23,6 +25,7 @@ class LocalAccount {
     this.avatar = '',
     this.lastLoginAt = 0,
     this.hasDeviceCredential = false,
+    this.role = 'user',
   });
 
   /// 昵称优先，空昵称回落用户名（R-10 ⑤ / R-13 ⑤）。
@@ -53,6 +56,7 @@ class LocalAccount {
         'avatar': avatar,
         'lastLoginAt': lastLoginAt,
         'hasDeviceCredential': hasDeviceCredential,
+        'role': role,
       };
 
   factory LocalAccount.fromJson(Map<String, dynamic> json) => LocalAccount(
@@ -62,6 +66,7 @@ class LocalAccount {
         avatar: json['avatar'] as String? ?? '',
         lastLoginAt: (json['lastLoginAt'] as num?)?.toInt() ?? 0,
         hasDeviceCredential: json['hasDeviceCredential'] == true,
+        role: json['role'] as String? ?? 'user',
       );
 }
 
