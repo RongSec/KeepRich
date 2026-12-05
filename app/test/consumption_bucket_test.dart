@@ -267,10 +267,8 @@ void main() {
       expect(find.text('余额 300.50 元'), findsOneWidget);
       expect(find.text('余额 500.00 元'), findsOneWidget);
 
-      // 来源不默认勾选：手动选「可支配额度」+「消费额度」→ 多来源模式
+      // 新增支出默认已勾选「消费额度」；再选「可支配额度」即进入多来源模式
       await tester.tap(find.text('可支配额度'));
-      await tester.pump();
-      await tester.tap(find.text('消费额度'));
       await tester.pump();
       expect(find.text('消费额度 金额'), findsOneWidget);
 
@@ -300,8 +298,11 @@ void main() {
       await tester.tap(find.byType(FloatingActionButton));
       await _settle(tester);
 
-      // 来源不默认勾选（用户拍板）：先手动选「可支配额度」再超额 → 硬拦
+      // 新增支出默认已勾选「消费额度」：先加「可支配额度」变两源，
+      // 再取消「消费额度」只剩可支配 → 才能测单源超额硬拦
       await tester.tap(find.text('可支配额度'));
+      await tester.pump();
+      await tester.tap(find.text('消费额度'));
       await tester.pump();
       await tester.enterText(find.widgetWithText(TextField, '金额'), '99999');
       await tester.pump();

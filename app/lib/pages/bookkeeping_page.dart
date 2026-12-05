@@ -97,11 +97,6 @@ class _BookkeepingPageState extends State<BookkeepingPage> {
     dataVersion.addListener(_onDataChanged);
     // 小卡片加号：进入/收到请求即弹出记账表单
     BookkeepingPage.addRequests.addListener(_onAddRequested);
-    if (BookkeepingPage.addRequests.value > 0) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _add(_tabType);
-      });
-    }
     _initScope();
     _loadMembers();
   }
@@ -635,6 +630,13 @@ class _BookkeepingPageState extends State<BookkeepingPage> {
       setState(() => _scope = 'family');
     }
     _load();
+    // 小组件直达记账：必须等 scope 定下来再弹表单，
+    // 否则表单拿的是默认的「个人」口径，记出来的账会进错空间。
+    if (mounted && BookkeepingPage.addRequests.value > 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _add(_tabType);
+      });
+    }
   }
 }
 
@@ -1188,8 +1190,15 @@ class _AddTxSheetState extends State<_AddTxSheet> {
       _category = _defaultCategory(_type);
       _amount = TextEditingController();
       _note = TextEditingController();
-      // 不默认勾选来源（用户拍板）：由用户自己点选，提交时校验必选
-      _selectedSources = {};
+      // 新增支出默认选中「消费额度」桶（日常开销最常见），用户可再改。
+      // 编辑已有账单时不覆盖其原有来源。
+      if (_type == TxType.expense) {
+        _selectedSources = {'consumption'};
+        _sourceControllers.putIfAbsent(
+            'consumption', () => TextEditingController());
+      } else {
+        _selectedSources = {};
+      }
     }
     if (_category == TxCategory.expenseLoanRepay && _loanRef == null) {
       _loadLoans();
@@ -1234,6 +1243,7 @@ class _AddTxSheetState extends State<_AddTxSheet> {
     void check(String src, double amt) {
       if (src != 'consumption') return;
       final bal = _bucketBalances[src];
+      if (amt <= 0.005) return; // 金额还没填，不提前报透支
       if (bal == null || amt <= bal + 0.005) return;
       hit = true;
       over = amt - bal;
@@ -1342,6 +1352,26 @@ class _AddTxSheetState extends State<_AddTxSheet> {
   /// 不再用 SnackBar：底表（modal bottom sheet）是独立路由，SnackBar 渲染在
   /// 它下面的 Scaffold 里，会被整块表格挡住；往屏幕顶部推又会被状态栏截断。
   /// 直接画在保存按钮上方，位置永远可见。
+  /// 关键校验用弹窗（用户明确要求：没选来源时保存要弹窗提示）。
+  /// 底部弹层里行内红字容易被键盘挡住、SnackBar 也可能被弹层盖住，
+  /// AlertDialog 走根 Navigator，一定看得见。
+  void _showAlert(String msg) {
+    if (!mounted) return;
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('无法保存'),
+        content: Text(msg),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('知道了'),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _showTopSnack(String msg) {
     if (!mounted) return;
     setState(() => _formError = msg);
@@ -1537,6 +1567,7 @@ class _AddTxSheetState extends State<_AddTxSheet> {
           blockMsg ??= '余额加载中，请稍后重试';
           return;
         }
+        if (amt <= 0.005) return; // 金额未填不拦
         if (amt <= bal + 0.005) return;
         final label = TxCategory.sourceBucketLabels[src] ?? src;
         if (src == 'consumption') {
@@ -1584,8 +1615,8 @@ class _AddTxSheetState extends State<_AddTxSheet> {
     // 支出时添加来源桶（支持多来源）；来源不默认勾选，必须用户点选
     if (_type == TxType.expense) {
       if (_selectedSources.isEmpty) {
-        _showTopSnack('请选择支出来源');
         setState(() => _busy = false);
+        _showAlert('请选择这笔支出从哪个桶扣：待支配、消费额度、储蓄、投资、应急、养老或公积金。');
         return;
       }
       if (_selectedSources.length > 1) {
