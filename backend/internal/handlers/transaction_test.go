@@ -168,10 +168,10 @@ func TestExpenseFromConsumptionAccepted(t *testing.T) {
 	if ov.ConsumptionSpend != 500 {
 		t.Fatalf("消费桶本月支出 = %.2f，期望 500.00", ov.ConsumptionSpend)
 	}
-	// 消费额度桶里花掉的也是真钱：待支配 = 10000 − 500 = 9500
-	// （额度本身不扣现金，但真实支出要扣）
-	if ov.RemainingBudget != 9500 {
-		t.Fatalf("待支配 = %.2f，期望 9500.00", ov.RemainingBudget)
+	// 额度桶里花的钱由额度承担，不动待支配（仍为 10000）；
+	// 这样把来源从待支配改到消费桶时，已扣的待支配能被正确还原。
+	if ov.RemainingBudget != 10000 {
+		t.Fatalf("待支配 = %.2f，期望 10000.00（额度桶消费不扣待支配）", ov.RemainingBudget)
 	}
 }
 

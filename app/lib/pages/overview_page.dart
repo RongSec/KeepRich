@@ -15,13 +15,15 @@ class OverviewPage extends StatefulWidget {
   State<OverviewPage> createState() => _OverviewPageState();
 }
 
-class _OverviewPageState extends State<OverviewPage> {
+class _OverviewPageState extends State<OverviewPage>
+    with WidgetsBindingObserver {
   void _onDataChanged() {
     if (mounted) _load();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     dataVersion.removeListener(_onDataChanged);
     super.dispose();
   }
@@ -32,12 +34,27 @@ class _OverviewPageState extends State<OverviewPage> {
   String _scope = 'personal';
   String _chartPeriod = 'month'; // month 或 year
   String? _error;
+  /// 上次加载时所属的月份（年-月），用于跨月自动切换
+  String _loadedMonth = _monthKey(DateTime.now());
+
+  static String _monthKey(DateTime d) => '${d.year}-${d.month}';
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     dataVersion.addListener(_onDataChanged);
     _initScope();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // 回到前台时若已经跨月：本月可消费/本月已花等必须按新月份重算
+    if (state == AppLifecycleState.resumed &&
+        _monthKey(DateTime.now()) != _loadedMonth) {
+      _loadedMonth = _monthKey(DateTime.now());
+      _load();
+    }
   }
 
   /// 有家庭的用户默认看家庭范围（用户反馈）；无家庭保持个人。

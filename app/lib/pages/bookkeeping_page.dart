@@ -46,7 +46,9 @@ class _BookkeepingPageState extends State<BookkeepingPage> {
   String _tabType = TxType.expense; // 当前 tab：默认支出
   String? _category;
   String? _recorder;
-  int? _startAt;
+  // 默认筛选本月（用户口径）：本月 1 日 00:00 起，到现在
+  int? _startAt = DateTime(DateTime.now().year, DateTime.now().month, 1)
+      .millisecondsSinceEpoch ~/ 1000;
   int? _endAt;
   String? _exceedWorry;
   int _page = 1;
@@ -572,6 +574,8 @@ class _BookkeepingPageState extends State<BookkeepingPage> {
               _exceedWorry = s.exceedWorry;
               _memberUid = s.memberUid;
             });
+            // 筛选条件变了必须立刻重拉，否则要手动下拉才看到结果
+            _load(reset: true);
                   },
         );
       },
@@ -1341,6 +1345,16 @@ class _AddTxSheetState extends State<_AddTxSheet> {
   void _showTopSnack(String msg) {
     if (!mounted) return;
     setState(() => _formError = msg);
+    // 底部弹层里行内红字容易被键盘/滚动挡住，同时弹一条 SnackBar
+    try {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          content: Text(msg),
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 3),
+        ));
+    } catch (_) {}
     Future<void>.delayed(const Duration(seconds: 4), () {
       if (mounted && _formError == msg) setState(() => _formError = null);
     });
@@ -1518,7 +1532,12 @@ class _AddTxSheetState extends State<_AddTxSheet> {
       String? warnMsg;
       void checkSource(String src, double amt) {
         final bal = _bucketBalances[src];
-        if (bal == null || amt <= bal + 0.005) return;
+        if (bal == null) {
+          // 余额还没拉回来就放行，会让超支被静默记账（用户反馈过）
+          blockMsg ??= '余额加载中，请稍后重试';
+          return;
+        }
+        if (amt <= bal + 0.005) return;
         final label = TxCategory.sourceBucketLabels[src] ?? src;
         if (src == 'consumption') {
           warnMsg ??= '本次将透支 ${_fmt(amt - bal)} 元，下月额度会被扣减';
