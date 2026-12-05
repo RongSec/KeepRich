@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -21,8 +23,23 @@ class _OverviewPageState extends State<OverviewPage>
     if (mounted) _load();
   }
 
+  /// 跨月准时刷新：不加这个只能等用户切后台再回来才换月
+  void _scheduleMonthTick() {
+    _monthTimer?.cancel();
+    final now = DateTime.now();
+    final next = DateTime(now.year, now.month + 1, 1);
+    var wait = next.difference(now);
+    if (wait.isNegative) wait = const Duration(minutes: 1);
+    _monthTimer = Timer(wait + const Duration(seconds: 2), () {
+      _loadedMonth = _monthKey(DateTime.now());
+      _load();
+      _scheduleMonthTick();
+    });
+  }
+
   @override
   void dispose() {
+    _monthTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     dataVersion.removeListener(_onDataChanged);
     super.dispose();
@@ -36,6 +53,8 @@ class _OverviewPageState extends State<OverviewPage>
   String? _error;
   /// 上次加载时所属的月份（年-月），用于跨月自动切换
   String _loadedMonth = _monthKey(DateTime.now());
+  /// 每月 1 日 00:00 的定时器：App 一直开着也要准时换成新月份口径
+  Timer? _monthTimer;
 
   static String _monthKey(DateTime d) => '${d.year}-${d.month}';
 
@@ -44,6 +63,7 @@ class _OverviewPageState extends State<OverviewPage>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     dataVersion.addListener(_onDataChanged);
+    _scheduleMonthTick();
     _initScope();
   }
 

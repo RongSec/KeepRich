@@ -620,6 +620,7 @@ class _BookkeepingPageState extends State<BookkeepingPage> {
         content: Text(r.ok ? '已删除' : r.message),
         duration: const Duration(milliseconds: 1100),
       ));
+    if (r.ok) markDataChanged();
     _load();
   }
 
@@ -1668,6 +1669,9 @@ class _AddTxSheetState extends State<_AddTxSheet> {
     }
     if (!mounted) return;
     if (r.ok) {
+      // 改历史账单会改动当月的消费额度与结转链，
+      // 必须广播一次，让首页/总览按新数据重算，否则页面还停在旧值。
+      markDataChanged();
       Navigator.pop(context, true);
     } else {
       _showTopSnack(r.message);
