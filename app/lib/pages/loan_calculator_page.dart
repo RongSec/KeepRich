@@ -37,7 +37,6 @@ class _LoanCalculatorPageState extends State<LoanCalculatorPage> {
   double _monthlyPayment = 0;
   double _totalPayment = 0;
   double _totalInterest = 0;
-  double _maxLoanAmount = 0;
   bool _canAfford = false;
   double _debtRatio = 0;
   bool _calculated = false;
@@ -45,30 +44,6 @@ class _LoanCalculatorPageState extends State<LoanCalculatorPage> {
   @override
   void initState() {
     super.initState();
-    _maxLoanAmount = _calculateMaxLoan();
-  }
-
-  /// 可用于还贷的收入占比：只把「分配后剩余」的 70% 拿来还贷，
-  /// 留 30% 作为缓冲，避免月供把现金流压死。
-  static const double usableFactor = 0.7;
-
-  /// 计算最大可贷款金额
-  /// 公式：最大可贷款额 = 月可还贷额 × 贷款系数
-  /// 月可还贷额 = 月均收入 × 还贷比例（当前分配下的剩余）× 70%
-  /// 贷款系数 = ((1+r)^n - 1) / (r × (1+r)^n)
-  double _calculateMaxLoan() {
-    final monthlyPayment =
-        widget.monthlyIncome * widget.loanRatio * usableFactor;
-    final annualRate = double.tryParse(_annualRate.text) ?? 3.5;
-    final termYears = int.tryParse(_termYears.text) ?? 30;
-    final r = annualRate / 12 / 100;
-    final n = termYears * 12;
-
-    if (r <= 0 || n <= 0 || monthlyPayment <= 0) return 0;
-
-    // 等额本息：最大贷款额 = 月供 × ((1+r)^n - 1) / (r × (1+r)^n)
-    final factor = (pow(1 + r, n) - 1) / (r * pow(1 + r, n));
-    return monthlyPayment * factor;
   }
 
   /// 计算等额本息月供
@@ -106,17 +81,18 @@ class _LoanCalculatorPageState extends State<LoanCalculatorPage> {
       total = P + P * r * (n + 1) / 2;
     }
 
-    final maxMonthly =
-        widget.monthlyIncome * widget.loanRatio * usableFactor;
 
     setState(() {
       _monthlyPayment = round2(monthly);
       _totalPayment = round2(total);
       _totalInterest = round2(total - P);
-      _canAfford = monthly <= maxMonthly;
       // 月收入为 0 时避免除零得到 Infinity/NaN
       _debtRatio =
           widget.monthlyIncome > 0 ? monthly / widget.monthlyIncome : 1.0;
+      // 与财务预规划里的「贷款还款比例」比较：
+      // 月供占收入 ≤ 该比例 → 可承担；高于 → 不可承担
+      // 注意必须在 _debtRatio 赋值之后判断，否则用的是上一次的旧值
+      _canAfford = _debtRatio > 0 && _debtRatio <= widget.loanRatio;
       _calculated = true;
     });
   }
@@ -138,45 +114,6 @@ class _LoanCalculatorPageState extends State<LoanCalculatorPage> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          // 收入信息卡片
-          Card(
-            color: Colors.blue.shade50,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(children: [
-                    Icon(Icons.info_outline,
-                        size: 16, color: Colors.blue.shade700),
-                    const SizedBox(width: 6),
-                    Text('您的还款能力',
-                        style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            color: Colors.blue.shade700)),
-                  ]),
-                  const SizedBox(height: 8),
-                  // 本卡片是浅色底（blue.shade50），正文必须用深色，
-                  // 否则会落到全局深色主题的浅色文字上，浅底浅字看不清。
-                  Text('月均收入：¥${f.format(widget.monthlyIncome)}',
-                      style: TextStyle(color: Colors.blue.shade900)),
-                  Text(
-                      '可用于还贷：¥${f.format(widget.monthlyIncome * widget.loanRatio * usableFactor)}'
-                      '（剩余 ${(widget.loanRatio * 100).toStringAsFixed(0)}% × 70%）',
-                      style: TextStyle(color: Colors.blue.shade900)),
-                  Divider(color: Colors.blue.shade200),
-                  Text('最大可贷款额：¥${f.format(_maxLoanAmount)}',
-                      style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          color: Colors.green.shade800,
-                          fontSize: 16)),
-                  Text('基于等额本息、当前利率和期限计算',
-                      style:
-                          TextStyle(fontSize: 11, color: Colors.blue.shade700)),
-                ],
-              ),
-            ),
-          ),
           const SizedBox(height: 16),
 
           // 贷款参数输入
@@ -270,9 +207,15 @@ class _LoanCalculatorPageState extends State<LoanCalculatorPage> {
                     _resultRow('还款总额', f.format(_totalPayment), AppTheme.text),
                     _resultRow('总利息', f.format(_totalInterest), Colors.red),
                     _resultRow(
-                        '负债比率',
+                        '负债比率（月供 ÷ 收入）',
                         '${(_debtRatio * 100).toStringAsFixed(1)}%',
-                        _debtRatio > 0.5 ? Colors.red : Colors.green),
+                        _debtRatio <= widget.loanRatio
+                            ? Colors.green
+                            : Colors.red),
+                    _resultRow(
+                        '预规划贷款比例',
+                        '${(widget.loanRatio * 100).toStringAsFixed(0)}%',
+                        Colors.blueGrey),
                     const Divider(),
                     // 判断结果
                     Container(
@@ -310,8 +253,10 @@ class _LoanCalculatorPageState extends State<LoanCalculatorPage> {
                           const SizedBox(height: 4),
                           Text(
                             _canAfford
-                                ? '月供占收入${(_debtRatio * 100).toStringAsFixed(1)}%，在可承受范围内'
-                                : '月供占收入${(_debtRatio * 100).toStringAsFixed(1)}%，超过50%警戒线',
+                                ? '月供占收入${(_debtRatio * 100).toStringAsFixed(1)}%，'
+                                    '低于预规划贷款比例${(widget.loanRatio * 100).toStringAsFixed(0)}%，可以承担'
+                                : '月供占收入${(_debtRatio * 100).toStringAsFixed(1)}%，'
+                                    '高于预规划贷款比例${(widget.loanRatio * 100).toStringAsFixed(0)}%，不建议承担',
                             style: TextStyle(
                               fontSize: 13,
                               color: _canAfford

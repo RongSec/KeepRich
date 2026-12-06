@@ -35,8 +35,8 @@ class _PlanPageState extends State<PlanPage> {
   /// 未判定前默认 false（先禁用，避免非管理员误改）。
   bool _isFamilyAdmin = false;
   bool _inFamily = false;
-  /// 非管理员加入家庭后个人规划被锁：分配由家庭统一，个人页仅只读不可改
-  bool _personalLocked = false;
+  /// 是否只读：加入家庭且非管理员 → 规划跟家庭管理员设置，自己不能改
+  bool _readOnly = false;
 
   @override
   void dispose() {
@@ -58,14 +58,10 @@ class _PlanPageState extends State<PlanPage> {
 
   Future<void> _load() async {
     setState(() => _loading = true);
-    if (_scope == 'family') {
-      await _checkFamilyAdmin();
-    } else {
-      _isFamilyAdmin = true; // 个人规划人人可改
-    }
-    if (_scope == 'personal' && _personalLocked) {
-      _scope = 'family';
-    }
+    // 不再让用户选口径：有家庭就用家庭规划，没家庭用自己的个人规划
+    await _checkFamilyAdmin();
+    _scope = _inFamily ? 'family' : 'personal';
+    _readOnly = _inFamily && !_isFamilyAdmin;
     final r = await ApiClient.instance.getPlan(scope: _scope);
     if (r.ok && r.data != null) {
       final d = r.data!;
@@ -98,7 +94,6 @@ class _PlanPageState extends State<PlanPage> {
       _inFamily = false;
       _isFamilyAdmin = false;
     }
-    _personalLocked = _inFamily && !_isFamilyAdmin;
     if (mounted) setState(() {});
   }
 
@@ -182,14 +177,13 @@ class _PlanPageState extends State<PlanPage> {
       appBar: AppBar(
         title: const Text('财务预规划'),
         actions: [
-          TextButton(onPressed: _resetDefaults, child: const Text('恢复默认')),
+          TextButton(
+              onPressed: _readOnly ? null : _resetDefaults,
+              child: const Text('恢复默认')),
           IconButton(
-            onPressed:
-                (_scope == 'family' && !_isFamilyAdmin) ? null : _save,
+            onPressed: _readOnly ? null : _save,
             icon: const Icon(Icons.save),
-            tooltip: (_scope == 'family' && !_isFamilyAdmin)
-                ? '仅家庭管理员可修改家庭财务预规划'
-                : '保存',
+            tooltip: _readOnly ? '仅家庭管理员可修改财务预规划' : '保存',
           ),
         ],
       ),
@@ -198,50 +192,50 @@ class _PlanPageState extends State<PlanPage> {
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                SegmentedButton<String>(
-                  segments: [
-                    ButtonSegment(value: 'family', label: const Text('家庭')),
-                    ButtonSegment(
-                      value: 'personal',
-                      enabled: !_personalLocked,
-                      label: Row(mainAxisSize: MainAxisSize.min, children: [
-                        const Text('个人'),
-                        if (_personalLocked) ...[
-                          const SizedBox(width: 4),
-                          const Icon(Icons.lock_outline, size: 14),
-                        ],
-                      ]),
+                // 不再区分个人/家庭口径：无家庭改自己的，有家庭就跟管理员设置
+                if (_readOnly)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 16),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: const Color(0x1AFFB74D),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0x55FFB74D)),
                     ),
-                  ],
-                  selected: {_scope},
-                  onSelectionChanged: (s) {
-                    if (s.first == 'personal' && _personalLocked) return;
-                    setState(() => _scope = s.first);
-                    _load();
-                  },
-                ),
-                const SizedBox(height: 16),
+                    child: Row(children: [
+                      const Icon(Icons.lock_outline,
+                          size: 16, color: Color(0xFFFFCC80)),
+                      const SizedBox(width: 8),
+                      const Expanded(
+                        child: Text(
+                          '你已加入家庭，财务预规划由家庭管理员统一设置，这里只能查看',
+                          style: TextStyle(fontSize: 12.5),
+                        ),
+                      ),
+                    ]),
+                  ),
                 _section('基础参数', [
-                  _field(_emergencyTarget, '应急备用金目标', suffix: '元'),
-                  _field(_pensionTarget, '养老金目标', suffix: '元'),
-                  _field(_survival, '每月最低生存成本', suffix: '元'),
-                  _field(_bigPurchase, '大件可占用储蓄比例', suffix: '0~1'),
-                  _field(_annualRate, '投资规划年收益率', suffix: '0~1'),
+                  _field(_emergencyTarget, '应急备用金目标', suffix: '元', readOnly: _readOnly),
+                  _field(_pensionTarget, '养老金目标', suffix: '元', readOnly: _readOnly),
+                  _field(_survival, '每月最低生存成本', suffix: '元', readOnly: _readOnly),
+                  _field(_bigPurchase, '大件可占用储蓄比例', suffix: '0~1', readOnly: _readOnly),
+                  _field(_annualRate, '投资规划年收益率', suffix: '0~1', readOnly: _readOnly),
                 ]),
                 const SizedBox(height: 16),
                 _section('寿命规划', [
-                  _field(_currentAge, '当前年龄', suffix: '岁'),
-                  _field(_lifeExpectancy, '预期寿命', suffix: '岁'),
+                  _field(_currentAge, '当前年龄', suffix: '岁', readOnly: _readOnly),
+                  _field(_lifeExpectancy, '预期寿命', suffix: '岁', readOnly: _readOnly),
                 ]),
                 const SizedBox(height: 16),
                 _section('收入分配占比（合计=1，当前=${_sum().toStringAsFixed(2)}）', [
                   _field(_loan, '贷款还款（自动=剩余）',
                       hint: '当前分配下的剩余', readOnly: true),
-                  _field(_saving, '硬性储蓄', hint: '默认 20%'),
-                  _field(_investment, '投资', hint: '默认 5%'),
-                  _field(_emergency, '应急备用金', hint: '默认 5%'),
-                  _field(_pension, '养老金', hint: '默认 5%'),
-                  _field(_consumption, '消费支出', hint: '默认 25%'),
+                  _field(_saving, '硬性储蓄', hint: '默认 20%', readOnly: _readOnly),
+                  _field(_investment, '投资', hint: '默认 5%', readOnly: _readOnly),
+                  _field(_emergency, '应急备用金', hint: '默认 5%', readOnly: _readOnly),
+                  _field(_pension, '养老金', hint: '默认 5%', readOnly: _readOnly),
+                  _field(_consumption, '消费支出', hint: '默认 25%', readOnly: _readOnly),
                 ]),
               ],
             ),

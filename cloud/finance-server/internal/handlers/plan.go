@@ -86,6 +86,13 @@ func SavePlan(c *gin.Context) {
 	var targetID uint64
 	var familyID *uint64
 	if req.Scope == models.TxScopePersonal {
+		// 已加入家庭的非管理员成员，规划一律跟随家庭，个人规划不可单独修改
+		// （App 已隐藏该入口，这里再兜一层，防止直接调接口绕过）
+		var m models.FamilyMember
+		if err := database.DB.Where("user_id = ? AND status = ?", uid, models.MemberStatusActive).First(&m).Error; err == nil && !m.IsAdmin {
+			utils.Fail(c, http.StatusForbidden, utils.CodeForbidden, "已加入家庭，财务预规划由家庭管理员统一设置")
+			return
+		}
 		targetID = uid
 	} else {
 		var m models.FamilyMember
