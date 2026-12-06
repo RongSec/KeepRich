@@ -54,16 +54,12 @@
                 android:contentDescription="隐藏金额"
                 android:src="@drawable/widget_eye" />
 
-            <!-- 撑开：切换按钮贴行尾，避免和眼睛误触 -->
-            <Space
-                android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="1" />
-
             <TextView
                 android:id="@+id/widget_scope"
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="end|center_vertical"
                 android:paddingStart="8dp"
                 android:paddingEnd="2dp"
                 android:text="家庭"
