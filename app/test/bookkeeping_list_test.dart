@@ -94,6 +94,8 @@ void main() {
 
     setUp(() async {
       HttpOverrides.global = _RealHttpOverrides();
+      // 该用例验证假后端的删除时序，关掉缓存短路走真实网络
+      ApiClient.enableCacheShortCircuit = false;
       SharedPreferences.setMockInitialValues(<String, Object>{});
       FlutterSecureStorage.setMockInitialValues(<String, String>{});
       deleteCalls = 0;

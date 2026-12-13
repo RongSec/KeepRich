@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 
 import '../models.dart';
 import '../services/api.dart';
+import '../services/offline_queue.dart';
 import '../theme.dart';
 import '../services/data_bus.dart';
 import '../utils/category_icons.dart';
@@ -134,6 +135,29 @@ class _BookkeepingPageState extends State<BookkeepingPage> {
       final raw = r.data!['list'] as List? ?? [];
       final list =
           raw.map((e) => TxRecord.fromJson(e as Map<String, dynamic>)).toList();
+      // 离线记的账立刻显示在本机列表里（标「待同步」），不等网络
+      final offlineQs = await OfflineQueue.instance.all();
+      final pending = <TxRecord>[];
+      for (final q in offlineQs) {
+        if (q['method'] != 'POST' ||
+            !(q['path'] as String).endsWith('/transactions')) continue;
+        final b = q['body'];
+        if (b is! Map<String, dynamic>) continue;
+        pending.add(TxRecord.fromJson(<String, dynamic>{
+          'id': -(q['id'] as num).toInt(),
+          'uid': 0,
+          'scope': b['scope'] ?? _scope,
+          'type': b['type'] ?? 'expense',
+          'category': b['category'] ?? '',
+          'amount': b['amount'] ?? 0,
+          'note': '${b['note'] ?? ''}（待同步）',
+          'occurredAt': b['occurredAt'] ??
+              (q['at'] as num? ?? DateTime.now().millisecondsSinceEpoch) ~/ 1000,
+          'sourceBucket': b['sourceBucket'] ?? '',
+          'targetBucket': b['targetBucket'] ?? '',
+        }));
+      }
+      list.insertAll(0, pending);
       setState(() {
         // 按 id 去重合并：并发刷新/分页重叠时绝不重复入账
         final seen = _list.map((e) => e.id).toSet();
@@ -620,7 +644,7 @@ class _BookkeepingPageState extends State<BookkeepingPage> {
         duration: const Duration(milliseconds: 1100),
       ));
     if (r.ok) markDataChanged();
-    _load();
+    _load(reset: true);
   }
 
   /// 有家庭的用户默认看家庭范围（用户反馈）；无家庭保持个人。

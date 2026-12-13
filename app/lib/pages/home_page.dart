@@ -329,7 +329,7 @@ class _BottomNavWithBall extends StatelessWidget {
               Icon(selected ? activeIcon : icon,
                   color: selected
                       ? theme.colorScheme.primary
-                      : theme.colorScheme.outline),
+                      : theme.colorScheme.onSurfaceVariant),
               if (badge > 0)
                 Positioned(
                   right: -8,
@@ -361,7 +361,7 @@ class _BottomNavWithBall extends StatelessWidget {
               fontSize: 12,
               color: selected
                   ? theme.colorScheme.primary
-                  : theme.colorScheme.outline,
+                  : theme.colorScheme.onSurfaceVariant,
               fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
             ),
           ),

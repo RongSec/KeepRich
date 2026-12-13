@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../design.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
@@ -166,16 +168,15 @@ class _FutureFinancePageState extends State<FutureFinancePage> {
                       // 贷款计算器入口
                       const SizedBox(height: 12),
                       Card(
-                        color: Colors.teal.withValues(alpha: 0.14),
+                        color: Design.panel(context),
                         child: ListTile(
-                          leading: const Icon(Icons.calculate,
-                              color: Color(0xFF6FD9CE)),
-                          title: const Text('贷款计算器',
-                              style: TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  color: Color(0xFF6FD9CE))),
-                          subtitle: const Text('评估是否可以承担某笔贷款'),
-                          trailing: const Icon(Icons.chevron_right),
+                          leading: Icon(Icons.calculate_outlined,
+                              color: Design.accent(context)),
+                          title: Text('贷款计算器', style: Design.body(context)),
+                          subtitle: Text('评估是否可以承担某笔贷款',
+                              style: Design.caption(context)),
+                          trailing: Icon(Icons.chevron_right,
+                              color: Design.secondaryText(context)),
                           onTap: () {
                             final monthlyIncome =
                                 _overview?.allocation.avgMonthlyIncome ?? 10000;
@@ -222,53 +223,42 @@ class _FutureFinancePageState extends State<FutureFinancePage> {
     final payoff =
         DateTime.fromMillisecondsSinceEpoch(d.estimatedPayoffAt * 1000);
     final payoffText = months > 0 ? DateFormat('yyyy-MM').format(payoff) : '—';
-    return Card(
-      color: Colors.amber.withValues(alpha: 0.10),
-      child: InkWell(
-        onTap: () => _showPendingDetail(),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(children: [
-                const Icon(Icons.receipt_long, color: Colors.amber),
-                const SizedBox(width: 8),
-                const Text('待还款总额',
-                    style:
-                        TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-                const Spacer(),
-                Text('$pct100%',
-                    style: const TextStyle(
-                        fontSize: 14, fontWeight: FontWeight.w600)),
-                const SizedBox(width: 4),
-                Icon(Icons.chevron_right, color: AppTheme.textDim),
-              ]),
-              const SizedBox(height: 8),
-              Text('${f.format(d.totalPending)} 元',
-                  style: const TextStyle(
-                      fontSize: 28, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 8),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: d.totalProgressPct.clamp(0.0, 1.0),
-                  minHeight: 10,
-                  backgroundColor: Colors.amber.withValues(alpha: 0.22),
-                  valueColor: const AlwaysStoppedAnimation(Colors.amber),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Row(children: [
-                Icon(Icons.schedule, size: 14, color: AppTheme.textDim),
-                const SizedBox(width: 4),
-                Text('预估还清：$monthsText（$payoffText）',
-                    style:
-                        TextStyle(fontSize: 12, color: AppTheme.textDim)),
-              ]),
-            ],
+    return SoftPanel(
+      onTap: () => _showPendingDetail(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Icon(Icons.receipt_long_outlined,
+                size: 18, color: Design.wealth(context)),
+            const SizedBox(width: 8),
+            Text('待还款总额', style: Design.body(context)),
+            const Spacer(),
+            Text('$pct100%', style: Design.caption(context)),
+            Icon(Icons.chevron_right,
+                size: 18, color: Design.secondaryText(context)),
+          ]),
+          const SizedBox(height: 14),
+          Text('${f.format(d.totalPending)}',
+              style: Design.bigNumber(context, color: Design.wealth(context))),
+          const SizedBox(height: 14),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(3),
+            child: LinearProgressIndicator(
+              value: d.totalProgressPct.clamp(0.0, 1.0),
+              minHeight: 3,
+              backgroundColor: Design.hairline(context),
+              valueColor: AlwaysStoppedAnimation(Design.wealth(context)),
+            ),
           ),
-        ),
+          const SizedBox(height: 12),
+          Row(children: [
+            Icon(Icons.schedule, size: 14, color: Design.secondaryText(context)),
+            const SizedBox(width: 5),
+            Text('预估还清：$monthsText（$payoffText）',
+                style: Design.caption(context)),
+          ]),
+        ],
       ),
     );
   }
@@ -303,16 +293,13 @@ class _FutureFinancePageState extends State<FutureFinancePage> {
               Row(children: [
                 Icon(icon, color: color, size: 18),
                 const SizedBox(width: 4),
-                Text(title,
-                    style: const TextStyle(
-                        fontSize: 14, fontWeight: FontWeight.w600)),
+                Text(title, style: Design.body(context)),
                 const Spacer(),
-                Text('$count',
-                    style: TextStyle(fontSize: 12, color: AppTheme.textDim)),
+                Text('$count', style: Design.caption(context)),
               ]),
               const SizedBox(height: 4),
               Text(summary,
-                  style: TextStyle(fontSize: 11, color: color),
+                  style: Design.caption(context),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis),
               const SizedBox(height: 4),

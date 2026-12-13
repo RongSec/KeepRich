@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config.dart';
 import 'api_cache.dart';
+import 'offline_queue.dart';
 import 'data_bus.dart';
 import '../models.dart';
 
@@ -31,6 +32,9 @@ class ApiClient {
     _dio = _buildDio();
   }
   static final ApiClient instance = ApiClient._();
+
+  /// 是否允许 GET 直接回缓存（默认开；个别测试为验证真实网络时序可关）
+  static bool enableCacheShortCircuit = true;
 
   static const _secure = FlutterSecureStorage(
       aOptions: AndroidOptions(encryptedSharedPreferences: true));
@@ -75,6 +79,12 @@ class ApiClient {
   }
 
   late Dio _dio;
+  /// 正在后台刷新的缓存 key，避免同一接口并发重复刷新
+  final Set<String> _refreshing = {};
+  /// 广播节流：后台刷新触发页面重载，重载又触发刷新，防止循环
+  DateTime? _lastDataBroadcast;
+  /// 缓存代次：写操作后 +1，旧代次的后台刷新不得回写缓存
+  int _cacheGen = 0;
   String? _accessToken;
   String? _refreshToken;
 
@@ -153,6 +163,26 @@ class ApiClient {
         if (code != null && code.isNotEmpty) {
           options.queryParameters['sharecode'] = code;
         }
+        // ── 真·本地优先 ──────────────────────────────────────────
+        // 有缓存就立刻把缓存当作响应返回，页面无需等网络；
+        // 同时发一个后台刷新，成功后写缓存并广播，页面自动换新数据。
+        // 断网时后台刷新静默失败，用户看到的仍是本地数据。
+        if (enableCacheShortCircuit &&
+            options.method == 'GET' &&
+            options.extra['bgRefresh'] != true &&
+            _accessToken != null) {
+          final key = ApiCache.keyFor(options.path, options.queryParameters);
+          final cached = await ApiCache.instance.readRaw(key);
+          if (cached != null) {
+            handler.resolve(Response<dynamic>(
+              requestOptions: options,
+              statusCode: 200,
+              data: cached,
+            ));
+            unawaited(_backgroundRefresh(options, key));
+            return;
+          }
+        }
         handler.next(options);
       },
       // 401 必须在 onResponse 里处理：BaseOptions 的 validateStatus 接受了 <500，
@@ -164,7 +194,9 @@ class ApiClient {
         final d = resp.data;
         if (resp.requestOptions.method == 'GET' &&
             d is Map &&
-            _codeOf(d) == 0) {
+            _codeOf(d) == 0 &&
+            !(resp.requestOptions.extra['bgRefresh'] == true &&
+                resp.requestOptions.extra['bgGen'] != _cacheGen)) {
           unawaited(ApiCache.instance.write(
             ApiCache.keyFor(
                 resp.requestOptions.path, resp.requestOptions.queryParameters),
@@ -175,6 +207,10 @@ class ApiClient {
         if (resp.requestOptions.method != 'GET' &&
             d is Map &&
             d['code'] == 0) {
+          // 写完必须让缓存失效，且要等清完再放行响应，
+          // 否则页面随后的 GET 会在缓存清掉前命中旧数据
+          _cacheGen++;
+          await ApiCache.instance.clearAll();
           markDataChanged();
         }
         if (resp.statusCode != 401) {
@@ -251,10 +287,98 @@ class ApiClient {
         handler.next(resp);
       },
       onError: (e, handler) async {
+        // 离线写入：先入本地队列，给页面一个"已保存待同步"的成功响应，
+        // 等网络恢复再由 syncPending() 补发。不让用户卡在网络上。
+        final req = e.requestOptions;
+        final offline = e.response == null &&
+            (e.type == DioExceptionType.connectionError ||
+                e.type == DioExceptionType.connectionTimeout ||
+                e.type == DioExceptionType.sendTimeout ||
+                e.type == DioExceptionType.receiveTimeout ||
+                e.type == DioExceptionType.unknown);
+        if (req.method != 'GET' && offline && req.extra['fromQueue'] != true) {
+          await OfflineQueue.instance.enqueue(
+            method: req.method,
+            path: req.path,
+            body: req.data,
+            query: Map<String, dynamic>.from(req.queryParameters),
+          );
+          handler.resolve(Response<dynamic>(
+            requestOptions: req,
+            statusCode: 200,
+            data: <String, dynamic>{
+              'code': 0,
+              'message': '已离线保存，联网后自动同步',
+              'data': <String, dynamic>{},
+            },
+          ));
+          return;
+        }
         handler.next(e);
       },
     ));
     return dio;
+  }
+
+  /// 把离线队列里的写操作补发到服务端（联网后调用）
+  Future<int> syncPending() async {
+    if (!hasToken) return 0;
+    final items = await OfflineQueue.instance.all();
+    if (items.isEmpty) return 0;
+    var done = 0;
+    for (final item in items) {
+      try {
+        final req = RequestOptions(
+          path: item['path'] as String,
+          method: item['method'] as String,
+          data: item['body'],
+          queryParameters:
+              Map<String, dynamic>.from(item['query'] as Map? ?? const {}),
+          extra: <String, dynamic>{'fromQueue': true},
+        );
+        final resp = await _dio.fetch<dynamic>(req);
+        if (resp.statusCode != null && resp.statusCode! < 400) {
+          await OfflineQueue.instance.remove((item['id'] as num).toInt());
+          done++;
+        }
+      } catch (_) {
+        break; // 网络仍不通，下次再试
+      }
+    }
+    if (done > 0) {
+      await ApiCache.instance.clearAll();
+      markDataChanged();
+    }
+    return done;
+  }
+
+  /// 后台刷新缓存：不阻塞页面，成功后广播让页面自动更新
+  Future<void> _backgroundRefresh(RequestOptions req, String key) async {
+    if (_refreshing.contains(key)) return;
+    _refreshing.add(key);
+    try {
+      final gen = _cacheGen;
+      final bg = req.copyWith(extra: <String, dynamic>{
+        ...req.extra,
+        'bgRefresh': true,
+        'bgGen': gen,
+      });
+      final resp = await _dio.fetch<dynamic>(bg);
+      if (resp.statusCode == 200 &&
+          resp.data is Map &&
+          _codeOf(resp.data) == 0) {
+        final now = DateTime.now();
+        if (_lastDataBroadcast == null ||
+            now.difference(_lastDataBroadcast!) > const Duration(seconds: 3)) {
+          _lastDataBroadcast = now;
+          markDataChanged();
+        }
+      }
+    } catch (_) {
+      // 离线时保持缓存，不报错、不清空页面
+    } finally {
+      _refreshing.remove(key);
+    }
   }
 
   /// 会话已失效（refresh 也失败）回调：由 AuthState 注册。

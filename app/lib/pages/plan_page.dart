@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../design.dart';
 import 'package:provider/provider.dart';
 
 import '../services/api.dart';
@@ -243,18 +245,18 @@ class _PlanPageState extends State<PlanPage> {
   }
 
   Widget _section(String title, List<Widget> children) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title, style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 12),
-            ...children,
-          ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionHeader(title: title),
+        SoftPanel(
+          padding: const EdgeInsets.fromLTRB(18, 6, 18, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: children,
+          ),
         ),
-      ),
+      ],
     );
   }
 

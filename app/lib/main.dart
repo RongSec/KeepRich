@@ -72,6 +72,8 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
   final _notify = NotifyService();
   final _theme = ThemeController();
   late final AuthState _auth;
+  /// 离线队列周期补发（网络恢复后无需重启 App）
+  Timer? _offlineSyncTimer;
 
   @override
   void initState() {
@@ -91,6 +93,9 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
     };
     _bootstrap();
     _notify.initLocalNotifications();
+    _offlineSyncTimer = Timer.periodic(const Duration(seconds: 20), (_) {
+      if (_auth.isLoggedIn) unawaited(ApiClient.instance.syncPending());
+    });
     _auth.addListener(_onAuthChanged);
     // Web 端：检查是否有新的前端构建，有则提示刷新
     WebUpdater.instance.start();
@@ -101,6 +106,8 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
     await _accounts.load();
     await _deviceAuth.init();
     await _auth.bootstrap();
+    // 离线队列补发：不阻塞首屏，联网后自动把本地记账同步上去
+    unawaited(ApiClient.instance.syncPending());
     // 主题偏好（跟随系统/浅色/深色），失败静默走默认
     await _theme.load();
   }
@@ -114,6 +121,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
         // 同步状态轮询在后台被暂停过，这里清零失败计数并立刻拉一次，
         // 否则会先弹一条「云端同步暂时失败」的假故障。
         unawaited(SyncStatusService.instance.resume());
+        unawaited(ApiClient.instance.syncPending());
       }
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
@@ -136,6 +144,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _offlineSyncTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _auth.removeListener(_onAuthChanged);
     _notify.dispose();
