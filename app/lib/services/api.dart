@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
@@ -6,6 +7,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config.dart';
+import 'api_cache.dart';
 import 'data_bus.dart';
 import '../models.dart';
 
@@ -158,8 +160,18 @@ class ApiClient {
       // 一次都没发出过，token 过期后整屏只剩 "invalid or expired token"。
       onResponse: (resp, handler) async {
         decodeStringResponseBody(resp);
-        // 写操作成功 → 广播数据变更，所有财务页面自动重载（无需手动刷新）
+        // 本地优先：成功的 GET 原始响应落缓存，页面下次可先显示缓存再后台同步
         final d = resp.data;
+        if (resp.requestOptions.method == 'GET' &&
+            d is Map &&
+            _codeOf(d) == 0) {
+          unawaited(ApiCache.instance.write(
+            ApiCache.keyFor(
+                resp.requestOptions.path, resp.requestOptions.queryParameters),
+            Map<String, dynamic>.from(d),
+          ));
+        }
+        // 写操作成功 → 广播数据变更，所有财务页面自动重载（无需手动刷新）
         if (resp.requestOptions.method != 'GET' &&
             d is Map &&
             d['code'] == 0) {

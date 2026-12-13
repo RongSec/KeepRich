@@ -2,11 +2,14 @@ import 'dart:async';
 
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+
+import '../design.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../models.dart';
 import '../services/api.dart';
+import '../services/api_cache.dart';
 import '../services/home_widget_service.dart';
 import '../theme.dart';
 import '../services/data_bus.dart';
@@ -51,6 +54,8 @@ class _OverviewPageState extends State<OverviewPage>
   String _scope = 'personal';
   String _chartPeriod = 'month'; // month 或 year
   String? _error;
+  /// 当前显示的是本地缓存（后台正在同步）
+  bool _fromCache = false;
   /// 上次加载时所属的月份（年-月），用于跨月自动切换
   String _loadedMonth = _monthKey(DateTime.now());
   /// 每月 1 日 00:00 的定时器：App 一直开着也要准时换成新月份口径
@@ -87,10 +92,25 @@ class _OverviewPageState extends State<OverviewPage>
   }
 
   Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+    // 本地优先：先秒显缓存，网络同步放后台（HIG Loading：show something as soon as possible）
+    final cached = await ApiCache.instance.read<OverviewData>(
+      'overview?scope=$_scope',
+      (d) => OverviewData.fromJson(d as Map<String, dynamic>),
+    );
+    if (!mounted) return;
+    if (cached != null && cached.ok && cached.data != null) {
+      setState(() {
+        _ov = cached.data;
+        _fromCache = true;
+        _loading = false;
+        _error = null;
+      });
+    } else {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     // 图表与概览**并行**发起，且概览一到就出画面（图表后到再补），
     // 少一次串行往返，首屏就能早几百毫秒看到数字。
     final chartF =
@@ -114,6 +134,7 @@ class _OverviewPageState extends State<OverviewPage>
     }
     setState(() {
       _ov = r.data;
+      _fromCache = false;
       _loading = false;
     });
     final cr = await chartF;
@@ -178,474 +199,209 @@ class _OverviewPageState extends State<OverviewPage>
               ),
             ),
           const SizedBox(width: 8),
+          if (_fromCache)
+            Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: Text('更新中',
+                  style: TextStyle(fontSize: 11, color: AppTheme.textDim)),
+            ),
+          if (_loading && _ov != null)
+            const SizedBox(
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
           IconButton(onPressed: _load, icon: const Icon(Icons.refresh)),
         ],
       ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : _error != null
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(_error!, textAlign: TextAlign.center),
-                        const SizedBox(height: 14),
-                        FilledButton(
-                          onPressed: _load,
-                          child: const Text('重试'),
-                        ),
-                      ],
-                    ),
+      body: _ov == null
+          ? _stateBody()
+          : RefreshIndicator(
+              onRefresh: _load,
+              child: ListView(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                children: [
+                  _hero(),
+                  const SizedBox(height: 26),
+                  SectionHeader(
+                    title: '可用资金',
+                    subtitle: '点按任一项查看明细',
                   ),
-                )
-              :               RefreshIndicator(
-                  onRefresh: _load,
-                  child: ListView(
-                    // 首屏压缩：外边距 16→12/8，卡片间距 12→8
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 8),
-                    children: [
-                      // 顶部 2x2 卡片阵列：家庭总财富 / 公积金总额 / 本月剩余消费 / 未来财富
-                      _cardsGrid(theme),
-                      const SizedBox(height: 8),
-                      // 财务统筹
-                      _bucketsCard(theme),
-                      const SizedBox(height: 8),
-                      _topPurchasesCard(theme),
-                      const SizedBox(height: 8),
-                      _trendChartCard(theme),
-                    ],
-                  ),
-                ),
+                  _availableStrip(),
+                  const SizedBox(height: 26),
+                  SectionHeader(title: '财务统筹', subtitle: '五桶资产分布'),
+                  _bucketPanel(),
+                  const SizedBox(height: 26),
+                  _topPurchasesCard(theme),
+                  const SizedBox(height: 12),
+                  _trendChartCard(theme),
+                  const SizedBox(height: 28),
+                ],
+              ),
+            ),
+    );
+  }
+
+  Widget _stateBody() {
+    if (_error != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              EmptyHint(
+                  icon: Icons.cloud_off_outlined,
+                  title: _error!,
+                  detail: _fromCache ? '正在显示本地缓存' : '检查网络后重试'),
+              const SizedBox(height: 8),
+              FilledButton(onPressed: _load, child: const Text('重试')),
+            ],
+          ),
+        ),
+      );
+    }
+    return const Center(child: CircularProgressIndicator());
+  }
+
+  /// 一屏的主角：总财富大数字 + 一句话说明
+  Widget _hero() {
+    final f = NumberFormat('#,##0.00');
+    final ov = _ov!;
+    return GestureDetector(
+      onTap: () => _showWealthDetail(context),
+      child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          _scope == 'family' ? '家庭总财富' : '个人总财富',
+          style: Design.label(context),
+        ),
+        const SizedBox(height: 12),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            f.format(ov.totalWealth),
+            style: Design.display(context, color: Design.wealth(context)),
+            maxLines: 1,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Icon(Icons.account_balance_outlined,
+                size: 15, color: Design.secondaryText(context)),
+            const SizedBox(width: 6),
+            Text(
+              '含公积金 ${f.format(ov.totalHousingFund)} 元 · 年薪 ${f.format(ov.annualIncome)} 元',
+              style: Design.caption(context),
+            ),
+          ],
+        ),
+      ],
+      ),
+    );
+  }
+
+  /// 三个常用数字：待支配 / 可消费 / 未来财富，紧凑一行
+  Widget _availableStrip() {
+    final f = NumberFormat('#,##0.00');
+    final ov = _ov!;
+    return SoftPanel(
+      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 16),
+      child: Column(
+        children: [
+          StatLine(
+            label: '剩余待支配',
+            value: f.format(ov.remainingBudget),
+            valueColor: ov.remainingBudget < 0 ? Design.gain : null,
+            onTap: () => _showDisposableDetail(context),
+          ),
+          Divider(height: 1, color: Design.hairline(context)),
+          StatLine(
+            label: '本月可消费',
+            value: f.format(ov.consumptionBalance),
+            valueColor: ov.consumptionBalance < 0 ? Design.gain : null,
+            onTap: () => _showConsumptionDetail(context),
+          ),
+          Divider(height: 1, color: Design.hairline(context)),
+          StatLine(
+            label: '未来财富（折现）',
+            value: f.format(ov.futureWealth),
+            onTap: () => context.push('/future'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 五桶资产：极简条目 + 细进度条
+  Widget _bucketPanel() {
+    final f = NumberFormat('#,##0.00');
+    final ov = _ov!;
+    final items = <(String, double, IconData, Color)>[
+      ('储蓄', ov.savingBalance, Icons.savings_outlined, Design.wealth(context)),
+      ('投资', ov.investmentBalance, Icons.trending_up, Design.blue),
+      ('应急备用金', ov.emergencyBalance, Icons.shield_outlined, Design.gain),
+      ('养老金', ov.pensionBalance, Icons.umbrella_outlined, Design.loss),
+      ('公积金', ov.totalHousingFund, Icons.account_balance_outlined, Design.slate),
+    ];
+    return SoftPanel(
+      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 16),
+      child: Column(
+        children: [
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0) Divider(height: 1, color: Design.hairline(context)),
+            _bucketLine(
+              items[i].$1, items[i].$2, items[i].$3, items[i].$4, f,
+              onTap: items[i].$1 == '投资' ? () => _showInvestmentDetail(context) : null,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _bucketLine(String name, double value, IconData icon, Color color,
+      NumberFormat f, {VoidCallback? onTap}) {
+    final max = _ov!.totalWealth > 0 ? _ov!.totalWealth : 1.0;
+    final pct = (value / max).clamp(0.0, 1.0);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 18, color: color),
+              const SizedBox(width: 10),
+              Expanded(child: Text(name, style: Design.body(context))),
+              Text(f.format(value),
+                  style: Design.money(context, size: 16, color: color)),
+            ],
+          ),
+          const SizedBox(height: 9),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(3),
+            child: LinearProgressIndicator(
+              value: pct,
+              minHeight: 3,
+              backgroundColor: Design.hairline(context),
+              valueColor: AlwaysStoppedAnimation(color),
+            ),
+          ),
+        ],
+      ),
+      ),
     );
   }
 
   // 2x2 卡片阵列：4 个关键指标（手机系统小卡片风格）
-  Widget _cardsGrid(ThemeData theme) {
-    final f = NumberFormat('#,##0.00');
-    final ov = _ov!;
-    final cards = <Widget>[
-      _miniCard(
-        theme: theme,
-        icon: Icons.account_balance,
-        iconColor: theme.colorScheme.primary,
-        bg: theme.colorScheme.primaryContainer.withValues(alpha: 0.35),
-        title: _scope == 'personal' ? '个人总财富' : '家庭总财富',
-        value: f.format(ov.totalWealth),
-        unit: ov.totalHousingFund > 0
-            ? '含公积金 ${f.format(ov.totalHousingFund)} 元'
-            : '元',
-        onTap: () => _showWealthDetail(context),
-      ),
-      _miniCard(
-        theme: theme,
-        icon: Icons.work_outline,
-        iconColor: const Color(0xFF9FA8FF),
-        bg: Colors.indigo.withValues(alpha: 0.16),
-        title: '年薪',
-        value: f.format(ov.annualIncome),
-        unit: '元/年',
-        onTap: () {},
-      ),
-      _splitCard(
-        theme: theme,
-        icon: Icons.account_balance_wallet_outlined,
-        iconColor: const Color(0xFF7EE0A6),
-        bg: Colors.green.withValues(alpha: 0.14),
-        top: (title: '剩余可消费', value: ov.consumptionBalance),
-        bottom: (title: '剩余待支配', value: ov.remainingBudget),
-        onTopTap: () => _showConsumptionDetail(context),
-        onBottomTap: () => _showDisposableDetail(context),
-      ),
-      _miniCard(
-        theme: theme,
-        icon: Icons.savings_outlined,
-        iconColor: const Color(0xFFFF9E7A),
-        bg: Colors.deepOrange.withValues(alpha: 0.14),
-        title: '未来财富',
-        value: f.format(ov.futureWealth),
-        unit: '元（折现）',
-        onTap: () => context.push('/future'),
-      ),
-    ];
-    return LayoutBuilder(
-      builder: (context, c) {
-        final w = c.maxWidth;
-        // 2 列；横屏/宽屏可加到 4 列
-        final cols = w > 900 ? 4 : 2;
-        return GridView.count(
-          crossAxisCount: cols,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 6,
-          crossAxisSpacing: 8,
-          // 1.5→1.65：卡片变矮，首屏多露一截下方内容
-          childAspectRatio: cols == 2 ? 1.65 : 1.4,
-          children: cards,
-        );
-      },
-    );
-  }
-
-  /// 上下两行的卡片：上=剩余可消费（月度配额口径），下=剩余待支配（现金池口径）
-  Widget _splitCard({
-    required ThemeData theme,
-    required IconData icon,
-    required Color iconColor,
-    required Color bg,
-    required ({String title, double value}) top,
-    required ({String title, double value}) bottom,
-    required VoidCallback onTopTap,
-    required VoidCallback onBottomTap,
-  }) {
-    final f = NumberFormat('#,##0.00');
-    Widget row(({String title, double value}) item, VoidCallback onTap) => InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 1),
-            child: Row(children: [
-              Expanded(
-                child: Text(item.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                        fontSize: 11, color: AppTheme.textDim)),
-              ),
-              // 数字可能很长（含千分位/小数），用 FittedBox 防溢出
-              Flexible(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerRight,
-                  child: Text(f.format(item.value),
-                      style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: theme.colorScheme.onSurface)),
-                ),
-              ),
-            ]),
-          ),
-        );
-
-    return Card(
-      // 色调叠在玻璃底上：纯半透明会让背后的金沙糊住数字
-      color: Color.alphaBlend(bg, AppTheme.glass),
-      elevation: 0,
-      child: InkWell(
-        onTap: onTopTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.all(10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(children: [
-                Icon(icon, color: iconColor, size: 18),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text('本月可消费',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          fontSize: 12,
-                          color: iconColor,
-                          fontWeight: FontWeight.w600)),
-                ),
-              ]),
-              const SizedBox(height: 4),
-              row(top, onTopTap),
-              Divider(height: 4, thickness: 0.6, color: Colors.white.withValues(alpha: 0.10)),
-              row(bottom, onBottomTap),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  // 通用小卡片
-  Widget _miniCard({
-    required ThemeData theme,
-    required IconData icon,
-    required Color iconColor,
-    required Color bg,
-    required String title,
-    required String value,
-    required String unit,
-    required VoidCallback onTap,
-  }) {
-    return Card(
-      // 色调叠在玻璃底上：纯半透明会让背后的金币糊住数字
-      color: Color.alphaBlend(bg, AppTheme.glass),
-      elevation: 0,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.all(10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(children: [
-                Icon(icon, color: iconColor, size: 18),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          fontSize: 12,
-                          color: iconColor,
-                          fontWeight: FontWeight.w600)),
-                ),
-              ]),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.bottomLeft,
-                child: Text(value,
-                    style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w800,
-                        color: AppTheme.text)),
-              ),
-              Text(unit,
-                  style:
-                      TextStyle(fontSize: 10, color: AppTheme.textDim)),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  // 财务统筹（去除日常消费）— 4 大存储桶 + 本月分配进度
-  Widget _bucketsCard(ThemeData theme) {
-    final f = NumberFormat('#,##0.00');
-    final ov = _ov!;
-    final a = ov.allocation;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(children: [
-              Icon(Icons.pie_chart_outline,
-                  color: theme.colorScheme.primary, size: 20),
-              const SizedBox(width: 6),
-              Text('财务统筹', style: theme.textTheme.titleMedium),
-              const Spacer(),
-              Text('月均收入 ${f.format(a.avgMonthlyIncome)} 元',
-                  style: theme.textTheme.bodySmall),
-            ]),
-            const SizedBox(height: 6),
-            // 储蓄 + 长远投资（一行 2 列）
-            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(
-                child: _bucketTile(
-                  name: '储蓄',
-                  icon: Icons.savings,
-                  color: theme.colorScheme.primary,
-                  balance: ov.savingBalance,
-                  thisMonth: a.savingThisMonth,
-                  thisMonthTarget: a.savingTarget,
-                  f: f,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _bucketTile(
-                  name: '长远投资',
-                  icon: Icons.trending_up,
-                  color: const Color(0xFF9FA8FF),
-                  balance: ov.investmentBalance,
-                  thisMonth: a.investmentThisMonth,
-                  thisMonthTarget: a.investmentTarget,
-                  f: f,
-                  onTap: () => _showInvestmentDetail(context),
-                ),
-              ),
-            ]),
-            const SizedBox(height: 6),
-            // 应急备用金 + 养老金（一行 2 列，含预估剩余月数）
-            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(
-                child: _bucketTile(
-                  name: '应急备用金',
-                  icon: Icons.local_hospital,
-                  color: const Color(0xFFFF9E7A),
-                  balance: ov.emergencyBalance,
-                  target: ov.emergencyTarget,
-                  pct: ov.emergencyPct,
-                  monthsLeft: ov.emergencyMonthsLeft,
-                  thisMonth: a.emergencyThisMonth,
-                  thisMonthTarget: a.emergencyTarget,
-                  f: f,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _bucketTile(
-                  name: '养老金',
-                  icon: Icons.elderly,
-                  color: const Color(0xFF6FD9CE),
-                  balance: ov.pensionBalance,
-                  target: ov.pensionTarget,
-                  pct: ov.pensionPct,
-                  monthsLeft: ov.pensionMonthsLeft,
-                  thisMonth: a.pensionThisMonth,
-                  thisMonthTarget: a.pensionTarget,
-                  f: f,
-                ),
-              ),
-            ]),
-            // 注：消费额度无需单独卡片 —— 「剩余可消费 / 剩余待支配」已在顶部
-            // 双行卡片聚合展示，点「剩余可消费」可看消费额度明细。
-          ],
-        ),
-      ),
-    );
-  }
-
-  // 单个存储桶瓷砖（双进度条 + 预估月数）
-  Widget _bucketTile({
-    required String name,
-    required IconData icon,
-    required Color color,
-    required double balance,
-    double? target,
-    double? pct,
-    int? monthsLeft,
-    required double thisMonth,
-    required double thisMonthTarget,
-    required NumberFormat f,
-    VoidCallback? onTap,
-  }) {
-    final hasTarget = target != null && target > 0;
-    final pctClamped = (pct ?? 0).clamp(0.0, 1.0);
-    final pctStr = (pctClamped * 100).toStringAsFixed(0);
-    final monthPct = thisMonthTarget > 0
-        ? (thisMonth / thisMonthTarget).clamp(0.0, 1.0)
-        : 0.0;
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: color.withValues(alpha: 0.2)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(children: [
-              Icon(icon, color: color, size: 16),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Text(name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: color)),
-              ),
-            ]),
-            const SizedBox(height: 3),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.bottomLeft,
-              child: Text('${f.format(balance)} 元',
-                  style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                      color: AppTheme.text)),
-            ),
-            if (hasTarget) ...[
-              const SizedBox(height: 3),
-              Row(children: [
-                Text('总进度', style: TextStyle(fontSize: 10, color: color)),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(2),
-                    child: LinearProgressIndicator(
-                      value: pctClamped,
-                      minHeight: 4,
-                      backgroundColor: color.withValues(alpha: 0.15),
-                      valueColor: AlwaysStoppedAnimation(color),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 4),
-                Text('$pctStr%', style: TextStyle(fontSize: 10, color: color)),
-              ]),
-              if (monthsLeft != null) ...[
-                const SizedBox(height: 2),
-                Text(
-                  monthsLeft == 0
-                      ? '已达成'
-                      : monthsLeft < 0
-                          ? '暂无收入记录，无法估算'
-                          : '预估还需 $monthsLeft 个月',
-                  style: TextStyle(
-                      fontSize: 10,
-                      color: monthsLeft == 0
-                          ? const Color(0xFF7EE0A6)
-                          : AppTheme.textDim),
-                ),
-              ],
-            ],
-            const SizedBox(height: 3),
-            Row(children: [
-              Text('本月',
-                  style:
-                      TextStyle(fontSize: 10, color: AppTheme.textDim)),
-              const SizedBox(width: 4),
-              Expanded(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(2),
-                  child: LinearProgressIndicator(
-                    value: monthPct,
-                    minHeight: 4,
-                    backgroundColor: Colors.white.withValues(alpha: 0.12),
-                    valueColor: AlwaysStoppedAnimation(
-                        monthPct >= 1.0 ? const Color(0xFF7EE0A6) : color),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 4),
-              Text('${(monthPct * 100).toStringAsFixed(0)}%',
-                  style:
-                      TextStyle(fontSize: 10, color: AppTheme.textDim)),
-            ]),
-            // 本月剩余应存入量
-            if (thisMonthTarget > 0) ...[
-              const SizedBox(height: 2),
-              Builder(builder: (_) {
-                final remaining = thisMonthTarget - thisMonth;
-                if (remaining <= 0) {
-                  return const Text('本月已完成',
-                      style: TextStyle(
-                          fontSize: 10, color: Color(0xFF7EE0A6)));
-                }
-                return Text('本月剩余 ${f.format(remaining)} 待转入',
-                    style: TextStyle(
-                        fontSize: 10, color: color.withValues(alpha: 0.7)));
-              }),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  // 大件前 5 + 预估月数
   Widget _topPurchasesCard(ThemeData theme) {
     final f = NumberFormat('#,##0.00');
     final list = _ov!.topPurchases;

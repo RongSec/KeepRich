@@ -280,7 +280,7 @@ class _BottomNavWithBall extends StatelessWidget {
                   Expanded(
                       child: _navItem(context, 1, Icons.savings_outlined,
                           Icons.savings, '未来')),
-                  const SizedBox(width: 80), // 中间球占位
+                  const SizedBox(width: 64), // 中间球占位
                   // 右 2 项：记账、设置
                   Expanded(
                       child: _navItem(context, 2, Icons.receipt_long_outlined,
@@ -392,31 +392,26 @@ class _Ball extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const ink = Color(0xFF2A1D04);
+    const ink = Colors.white;
     return Tooltip(
       message: '个人最大单笔消费：${NumberFormat('#,##0.00').format(worryFreePersonal)} 元\n'
           '家庭最大单笔消费：${NumberFormat('#,##0.00').format(worryFreeFamily)} 元\n点击进入总览',
       child: Container(
-        width: 72,
-        height: 72,
+        width: 56,
+        height: 56,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           gradient: const LinearGradient(
-            colors: [Color(0xFFFFE9B0), Color(0xFFFFC65C), Color(0xFFD79A32)],
+            colors: [Color(0xFF4FA8FF), Color(0xFF0A84FF), Color(0xFF0062CE)],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
-          border: Border.all(color: const Color(0x66FFFFFF), width: 1.2),
+          border: Border.all(color: const Color(0x66FFFFFF), width: 0.8),
           boxShadow: [
             BoxShadow(
-              color: AppTheme.gold.withValues(alpha: 0.45),
-              blurRadius: 16,
-              spreadRadius: 1,
-            ),
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.35),
+              color: Colors.black.withValues(alpha: 0.22),
               blurRadius: 8,
-              offset: const Offset(0, 4),
+              offset: const Offset(0, 2),
             ),
           ],
         ),
@@ -424,7 +419,7 @@ class _Ball extends StatelessWidget {
             ? const Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.flash_on, color: ink, size: 18),
+                  Icon(Icons.flash_on, color: ink, size: 14),
                   SizedBox(
                       width: 12,
                       height: 12,
@@ -439,7 +434,7 @@ class _Ball extends StatelessWidget {
                   Text(
                     _formatAmount(worryFreePersonal),
                     style: const TextStyle(
-                        color: ink, fontSize: 12, fontWeight: FontWeight.w800),
+                        color: ink, fontSize: 10, fontWeight: FontWeight.w700),
                   ),
                   // 分隔线
                   Container(
@@ -452,7 +447,7 @@ class _Ball extends StatelessWidget {
                   Text(
                     _formatAmount(worryFreeFamily),
                     style: const TextStyle(
-                        color: Color(0xCC2A1D04),
+                        color: const Color(0xE6FFFFFF),
                         fontSize: 10,
                         fontWeight: FontWeight.w700),
                   ),

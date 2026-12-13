@@ -82,7 +82,7 @@ Future<void> _respond(HttpRequest req, Map<String, dynamic> body) async {
 
 /// 推进「fake zone 发起的真实 HTTP」：每轮 40ms 真实时间（I/O 往返）
 /// + 泵帧消化微任务/零位计时器；多轮覆盖串行请求的多次往返。
-Future<void> _settle(WidgetTester tester, {int rounds = 6}) async {
+Future<void> _settle(WidgetTester tester, {int rounds = 14}) async {
   for (var i = 0; i < rounds; i++) {
     await tester
         .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
@@ -99,6 +99,8 @@ Future<void> _burnPendingTimers(WidgetTester tester) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  // 本地优先缓存会读 SharedPreferences；测试里必须 mock，否则等待平台通道永远不返回
+  SharedPreferences.setMockInitialValues(<String, Object>{});
 
   group('模型与桶定义', () {
     test('OverviewData 消费额度字段容错解析：num/String 兼容、缺失=0', () {
@@ -332,11 +334,18 @@ void main() {
         await _respond(req, _ok(<String, dynamic>{}));
       };
 
+      // 预置本地缓存，直接验证本地优先首屏（网络同步在后台进行）
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'fw_cache_overview?scope=family': jsonEncode(<String, dynamic>{
+          't': DateTime.now().millisecondsSinceEpoch,
+          'v': _ok(_overviewJson(consumptionBalance: 321.55)),
+        }),
+      });
       await tester.pumpWidget(const MaterialApp(home: OverviewPage()));
       await _settle(tester);
 
-      // 「剩余可消费」显示消费额度桶余额（首卡组聚合展示）
-      expect(find.text('剩余可消费'), findsOneWidget);
+      // 新版首页文案为「本月可消费」，显示消费额度桶余额
+      expect(find.text('本月可消费'), findsOneWidget);
       expect(find.text('321.55'), findsOneWidget);
       expect(find.text('剩余待支配'), findsOneWidget);
       // 用户口径：消费额度**不需要**单独卡片（首卡组已聚合剩余可消费/待支配）

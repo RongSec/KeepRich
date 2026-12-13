@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import 'package:intl/intl.dart';
 
 import '../models.dart';
@@ -224,12 +225,12 @@ class _DevicesPageState extends State<DevicesPage> {
         child: Row(
           children: [
             CircleAvatar(
-              backgroundColor: AppTheme.gold.withValues(alpha: 0.14),
+              backgroundColor: Theme.of(context).colorScheme.primary.withValues(alpha: 0.14),
               child: Icon(
                 item.platform.toLowerCase() == 'web'
                     ? Icons.language
                     : Icons.smartphone,
-                color: AppTheme.gold,
+                color: Theme.of(context).colorScheme.primary,
                 size: 20,
               ),
             ),
@@ -255,7 +256,7 @@ class _DevicesPageState extends State<DevicesPage> {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 6, vertical: 1),
                           decoration: BoxDecoration(
-                            color: AppTheme.gold.withValues(alpha: 0.18),
+                            color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.16),
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: const Text('本机',

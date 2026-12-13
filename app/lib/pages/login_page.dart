@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -405,20 +406,15 @@ class _LoginPageState extends State<LoginPage>
         child: Container(
           padding: const EdgeInsets.fromLTRB(24, 26, 24, 20),
           decoration: BoxDecoration(
-            color: const Color(0xB30E0E14),
-            borderRadius: BorderRadius.circular(26),
+            color: const Color(0xD914141B),
+            borderRadius: BorderRadius.circular(24),
             border: Border.all(
-                color: AppTheme.gold.withValues(alpha: 0.22), width: 1),
+                color: const Color(0x2AFFFFFF), width: 0.6),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.55),
-                blurRadius: 40,
-                offset: const Offset(0, 14),
-              ),
-              BoxShadow(
-                color: AppTheme.gold.withValues(alpha: 0.10),
-                blurRadius: 60,
-                spreadRadius: -12,
+                color: Colors.black.withValues(alpha: 0.45),
+                blurRadius: 36,
+                offset: const Offset(0, 16),
               ),
             ],
           ),

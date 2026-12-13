@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+
+import '../design.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
@@ -482,36 +484,30 @@ class _BookkeepingPageState extends State<BookkeepingPage> {
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            Colors.indigo.withValues(alpha: 0.18),
-            Colors.blue.withValues(alpha: 0.14)
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.indigo.withValues(alpha: 0.35)),
+        color: Design.panel(context),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+            color: Design.hairline(context), width: 0.6),
       ),
       child: Column(
         children: [
           Row(children: [
             Expanded(
-                child: _statItem('收入', f.format(_sumIncome), Colors.green,
+                child: _statItem('收入', f.format(_sumIncome), Design.gain,
                     Icons.south_west)),
             Container(
                 width: 1,
                 height: 32,
-                color: Colors.white.withValues(alpha: 0.10)),
+                color: Design.hairline(context)),
             Expanded(
-                child: _statItem('支出', f.format(_sumExpense), Colors.redAccent,
+                child: _statItem('支出', f.format(_sumExpense), Design.loss,
                     Icons.north_east)),
             Container(
                 width: 1,
                 height: 32,
-                color: Colors.white.withValues(alpha: 0.10)),
+                color: Design.hairline(context)),
             Expanded(
-                child: _statItem('存钱', f.format(_sumTransfer), Colors.indigo,
+                child: _statItem('存钱', f.format(_sumTransfer), Design.blue,
                     Icons.savings)),
           ]),
           const SizedBox(height: 4),
@@ -1842,20 +1838,22 @@ class _AddTxSheetState extends State<_AddTxSheet> {
                             horizontal: 10, vertical: 7),
                         decoration: BoxDecoration(
                           color: selected
-                              ? AppTheme.gold.withValues(alpha: 0.16)
-                              : Colors.white.withValues(alpha: 0.04),
+                              ? Theme.of(ctx).colorScheme.primary
+                                  .withValues(alpha: 0.14)
+                              : Theme.of(ctx).colorScheme.surfaceContainerHighest,
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(
                             color: selected
-                                ? AppTheme.gold
-                                : Colors.white.withValues(alpha: 0.14),
-                            width: selected ? 1.2 : 1,
+                                ? Theme.of(ctx).colorScheme.primary
+                                : Design.hairline(ctx),
+                            width: selected ? 1.2 : 0.6,
                           ),
                         ),
                         child: Row(children: [
                           if (selected) ...[
-                            const Icon(Icons.check,
-                                size: 13, color: AppTheme.gold),
+                            Icon(Icons.check,
+                                size: 13,
+                                color: Theme.of(ctx).colorScheme.primary),
                             const SizedBox(width: 4),
                           ],
                           Expanded(
@@ -1876,7 +1874,7 @@ class _AddTxSheetState extends State<_AddTxSheet> {
                                     style: TextStyle(
                                       fontSize: 10,
                                       color: selected
-                                          ? AppTheme.gold
+                                          ? Theme.of(ctx).colorScheme.primary
                                           : AppTheme.textDim,
                                     )),
                               ],
