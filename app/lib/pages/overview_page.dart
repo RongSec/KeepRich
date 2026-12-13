@@ -356,7 +356,11 @@ class _OverviewPageState extends State<OverviewPage>
             if (i > 0) Divider(height: 1, color: Design.hairline(context)),
             _bucketLine(
               items[i].$1, items[i].$2, items[i].$3, items[i].$4, f,
-              onTap: items[i].$1 == '投资' ? () => _showInvestmentDetail(context) : null,
+              onTap:
+                  items[i].$1 == '投资' ? () => _showInvestmentDetail(context) : null,
+              thisMonth: _monthlyFor(items[i].$1),
+              monthTarget: _monthTargetFor(items[i].$1),
+              totalTarget: _totalTargetFor(items[i].$1),
             ),
           ],
         ],
@@ -364,42 +368,147 @@ class _OverviewPageState extends State<OverviewPage>
     );
   }
 
+  double _monthlyFor(String name) {
+    final a = _ov!.allocation;
+    switch (name) {
+      case '储蓄':
+        return a.savingThisMonth;
+      case '投资':
+        return a.investmentThisMonth;
+      case '应急备用金':
+        return a.emergencyThisMonth;
+      case '养老金':
+        return a.pensionThisMonth;
+      default:
+        return 0;
+    }
+  }
+
+  double _monthTargetFor(String name) {
+    final a = _ov!.allocation;
+    switch (name) {
+      case '储蓄':
+        return a.savingTarget;
+      case '投资':
+        return a.investmentTarget;
+      case '应急备用金':
+        return a.emergencyTarget;
+      case '养老金':
+        return a.pensionTarget;
+      default:
+        return 0;
+    }
+  }
+
+  double? _totalTargetFor(String name) {
+    switch (name) {
+      case '应急备用金':
+        return _ov!.emergencyTarget;
+      case '养老金':
+        return _ov!.pensionTarget;
+      default:
+        return null;
+    }
+  }
+
   Widget _bucketLine(String name, double value, IconData icon, Color color,
-      NumberFormat f, {VoidCallback? onTap}) {
-    final max = _ov!.totalWealth > 0 ? _ov!.totalWealth : 1.0;
-    final pct = (value / max).clamp(0.0, 1.0);
+      NumberFormat f, {VoidCallback? onTap, double thisMonth = 0,
+      double monthTarget = 0, double? totalTarget}) {
+    final monthPct = monthTarget > 0 ? (thisMonth / monthTarget).clamp(0.0, 1.0) : 0.0;
+    final done = monthTarget > 0 && thisMonth >= monthTarget - 0.005;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
       child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(icon, size: 18, color: color),
-              const SizedBox(width: 10),
-              Expanded(child: Text(name, style: Design.body(context))),
-              Text(f.format(value),
-                  style: Design.money(context, size: 16, color: color)),
-            ],
-          ),
-          const SizedBox(height: 9),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(3),
-            child: LinearProgressIndicator(
-              value: pct,
-              minHeight: 3,
-              backgroundColor: Design.hairline(context),
-              valueColor: AlwaysStoppedAnimation(color),
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(icon, size: 18, color: color),
+                const SizedBox(width: 10),
+                Expanded(child: Text(name, style: Design.body(context))),
+                Text(f.format(value),
+                    style: Design.money(context, size: 16, color: color)),
+              ],
             ),
-          ),
-        ],
-      ),
+            const SizedBox(height: 10),
+            // 本月应存入进度
+            _bar(
+              ratio: monthPct,
+              barColor: done ? Design.loss : color,
+              left: '本月存入',
+              right: monthTarget > 0
+                  ? (thisMonth >= monthTarget - 0.005
+                      ? '${f.format(thisMonth)} / ${f.format(monthTarget)} · 已存满'
+                      : '${f.format(thisMonth)} / ${f.format(monthTarget)} · 还差 ${f.format(monthTarget - thisMonth)}')
+                  : (thisMonth > 0
+                      ? '本月已存 ${f.format(thisMonth)}'
+                      : '本月尚未发薪'),
+            ),
+            // 总目标进度（应急/养老等有目标值的桶才有）
+            if (totalTarget != null && totalTarget > 0) ...[
+              const SizedBox(height: 7),
+              _bar(
+                ratio: (value / totalTarget).clamp(0.0, 1.0),
+                barColor: Design.secondaryText(context),
+                left: '总目标',
+                right:
+                    '${((value / totalTarget) * 100).clamp(0, 100).toStringAsFixed(1)}%',
+                faint: true,
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
+
+  Widget _bar({
+    required double ratio,
+    required Color barColor,
+    required String left,
+    required String right,
+    bool faint = false,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(left,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Design.caption(context)),
+            ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(right,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.end,
+                  style: Design.caption(context).copyWith(
+                      fontFeatures: const [FontFeature.tabularFigures()])),
+            ),
+          ],
+        ),
+        const SizedBox(height: 5),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(2),
+          child: LinearProgressIndicator(
+            value: ratio,
+            minHeight: faint ? 2 : 4,
+            backgroundColor: Design.hairline(context),
+            valueColor: AlwaysStoppedAnimation(
+                faint ? barColor.withValues(alpha: 0.45) : barColor),
+          ),
+        ),
+      ],
+    );
+  }
+
 
   // 2x2 卡片阵列：4 个关键指标（手机系统小卡片风格）
   Widget _topPurchasesCard(ThemeData theme) {

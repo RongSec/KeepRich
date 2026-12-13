@@ -68,20 +68,7 @@ class AuthState extends ChangeNotifier {
     // 失效了照样会走登录页（只是晚几百毫秒，不会让用户干等）。
     final cached = _accounts.defaultAccount;
     if (cached != null && cached.uid > 0) {
-      _user = UserProfile(
-        id: cached.uid,
-        username: cached.username,
-        nickname: cached.nickname,
-        avatar: cached.avatar,
-        email: '',
-        phone: '',
-        role: cached.role,
-        mfaEnabled: false,
-        disabled: false,
-      );
-      _loading = false;
-      notifyListeners();
-      unawaited(_validateSession());
+      enterFromLocal(cached);
       return;
     }
     if (ApiClient.instance.hasToken) {
@@ -110,6 +97,26 @@ class AuthState extends ChangeNotifier {
     }
     _loading = false;
     notifyListeners();
+  }
+
+  /// 用本地账号卡直接进壳（不碰网络）：指纹/面容通过、或冷启动已有会话时调用。
+  /// 会话是否真的有效交给后台 _validateSession 校验，失效照样会回登录页。
+  void enterFromLocal(LocalAccount cached) {
+    if (cached.uid <= 0) return;
+    _user = UserProfile(
+      id: cached.uid,
+      username: cached.username,
+      nickname: cached.nickname,
+      avatar: cached.avatar,
+      email: '',
+      phone: '',
+      role: cached.role,
+      mfaEnabled: false,
+      disabled: false,
+    );
+    _loading = false;
+    notifyListeners();
+    unawaited(_validateSession());
   }
 
   /// 后台校验会话（不阻塞首屏）：成功就用服务端资料覆盖本地缓存，

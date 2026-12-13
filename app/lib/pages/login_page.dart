@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../config.dart';
+import '../services/api.dart';
 import '../services/accounts.dart';
 import '../services/auth.dart';
 import '../services/device_auth.dart';
@@ -249,6 +250,14 @@ class _LoginPageState extends State<LoginPage>
         return;
       case UnlockResult.success:
         break;
+    }
+
+    // 本地优先：本地已有会话就直接进壳，不再等设备凭据换取新 token
+    // （指纹只是"解锁本机已登录的会话"，会话有效性由后台校验兜底）
+    if (ApiClient.instance.hasToken) {
+      auth.enterFromLocal(account);
+      context.go('/overview');
+      return;
     }
 
     bool ok = false;

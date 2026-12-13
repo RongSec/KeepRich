@@ -9,6 +9,7 @@ import 'package:intl/intl.dart';
 import '../models.dart';
 import '../services/api.dart';
 import '../services/offline_queue.dart';
+import '../widgets/date_range_sheet.dart';
 import '../theme.dart';
 import '../services/data_bus.dart';
 import '../utils/category_icons.dart';
@@ -71,10 +72,11 @@ class _BookkeepingPageState extends State<BookkeepingPage> {
   /// 选了成员后，后端用 memberUid 只返回该成员的个人账单。
   int? _memberUid;
 
+  // 国内习惯：收入红、支出绿、存钱蓝
   static const Map<String, Color> _typeColors = {
-    TxType.income: Colors.green,
-    TxType.expense: Colors.redAccent,
-    TxType.transfer: Colors.indigo,
+    TxType.income: Design.gain,
+    TxType.expense: Design.loss,
+    TxType.transfer: Design.blue,
   };
 
   static Color colorOf(String t) => _typeColors[t] ?? AppTheme.textDim;
@@ -752,12 +754,8 @@ class _FilterSheetState extends State<_FilterSheet> {
     final initEnd = _endAt == null
         ? now
         : DateTime.fromMillisecondsSinceEpoch(_endAt! * 1000);
-    final picked = await showDateRangePicker(
-      context: context,
-      firstDate: DateTime(now.year - 5),
-      lastDate: DateTime(now.year + 1),
-      initialDateRange: DateTimeRange(start: initStart, end: initEnd),
-    );
+    final picked = await DateRangeSheet.show(context,
+        start: initStart, end: initEnd);
     if (picked == null) return;
     setState(() {
       _dateRange = 3;
@@ -887,6 +885,24 @@ class _FilterSheetState extends State<_FilterSheet> {
                             1000;
                         _endAt = null;
                       })),
+              for (final q in const [
+                (4, '近 7 天', 7),
+                (5, '近 3 个月', 90),
+                (6, '近 6 个月', 180),
+                (7, '近一年', 365),
+              ])
+                ChoiceChip(
+                    label: Text(q.$2),
+                    selected: _dateRange == q.$1,
+                    onSelected: (_) => setState(() {
+                          _dateRange = q.$1;
+                          final now = DateTime.now();
+                          _startAt = now
+                                  .subtract(Duration(days: q.$3))
+                                  .millisecondsSinceEpoch ~/
+                              1000;
+                          _endAt = null;
+                        })),
               ChoiceChip(
                 label: Text(_dateRange == 3 && _startAt != null
                     ? '${DateFormat('MM-dd').format(DateTime.fromMillisecondsSinceEpoch(_startAt! * 1000))} ~ ${_endAt == null ? '' : DateFormat('MM-dd').format(DateTime.fromMillisecondsSinceEpoch(_endAt! * 1000))}'
@@ -904,19 +920,18 @@ class _FilterSheetState extends State<_FilterSheet> {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 decoration: BoxDecoration(
-                    color: Colors.indigo.withValues(alpha: 0.22),
-                    borderRadius: BorderRadius.circular(8)),
+                    color: Design.panelAlt(context),
+                    borderRadius: BorderRadius.circular(10)),
                 child: Row(children: [
-                  const Icon(Icons.calendar_today,
-                      size: 14, color: Colors.indigo),
+                  Icon(Icons.calendar_today_outlined,
+                      size: 14, color: Design.accent(context)),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
                       '${DateFormat('yyyy-MM-dd').format(DateTime.fromMillisecondsSinceEpoch(_startAt! * 1000))}'
                       ' 至 '
                       '${_endAt == null ? '今天' : DateFormat('yyyy-MM-dd').format(DateTime.fromMillisecondsSinceEpoch(_endAt! * 1000))}',
-                      style:
-                          const TextStyle(fontSize: 12, color: Colors.indigo),
+                      style: Design.caption(context),
                     ),
                   ),
                   TextButton(
@@ -1033,11 +1048,11 @@ class _TxTile extends StatelessWidget {
         child: Row(children: [
           // 分类图标（圆角深色小方块）
           Container(
-            width: 38,
-            height: 38,
+            width: 40,
+            height: 40,
             decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(10),
+              color: color.withValues(alpha: 0.13),
+              borderRadius: BorderRadius.circular(12),
             ),
             child: Icon(categoryIcon(tx.category), color: color, size: 20),
           ),
@@ -1051,10 +1066,8 @@ class _TxTile extends StatelessWidget {
                     child: Text(TxCategory.labelOf(tx.category),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.text)),
+                        style: Design.body(context)
+                            .copyWith(fontWeight: FontWeight.w600)),
                   ),
                   // 记账人：昵称优先、重名补用户名（方便一眼看出谁记的）
                   if (tx.nickname.isNotEmpty || tx.username.isNotEmpty) ...[
