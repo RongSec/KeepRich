@@ -4,20 +4,50 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models.dart';
 
-/// 本地优先缓存：把成功 GET 的原始响应存到 SharedPreferences。
+/// 本地快照缓存：把成功 GET 的原始响应持久化到 SharedPreferences，
+/// 启动时一次性预加载进内存，业务代码同步读取、零等待。
 ///
-/// 目标（用户口径）：网络慢时先秒开本地数据，后台再同步；离线也能看到上次的数据。
-/// key 统一用「请求路径 + 关键参数」，不含 sharecode/token。
+/// 口径（用户定义）：本地保存上一次联网同步过的数据；联网时后台静默同步覆盖，
+/// 断网继续用旧数据。因此这里**不设过期、写操作后也不整库清空**。
 class ApiCache {
   ApiCache._();
   static final ApiCache instance = ApiCache._();
 
   static const _prefix = 'fw_cache_';
+  static bool _loaded = false;
 
-  /// 缓存寿命：7 天。超过就视为过期，不再用于首屏。
-  static const Duration _maxAge = Duration(days: 7);
+  /// 内存快照：key → 原始响应 JSON（含 code/message/data）
+  final Map<String, Map<String, dynamic>> _mem = {};
+
+  bool get isLoaded => _loaded;
+
+  /// 启动时预加载（只跑一次）。读盘失败不影响运行。
+  Future<void> preload() async {
+    if (_loaded) return;
+    try {
+      final p = await SharedPreferences.getInstance();
+      final keys = p.getKeys().where((k) => k.startsWith(_prefix)).toList();
+      for (final k in keys) {
+        final raw = p.getString(k);
+        if (raw == null) continue;
+        try {
+          final env = jsonDecode(raw);
+          if (env is Map && env['v'] is Map) {
+            final v = env['v'] as Map;
+            _mem[k.substring(_prefix.length)] =
+                Map<String, dynamic>.from(v);
+          }
+        } catch (_) {}
+      }
+    } catch (_) {}
+    _loaded = true;
+  }
+
+  /// 同步取快照（网络层短路用，不走 await）
+  Map<String, dynamic>? peek(String key) => _mem[key];
 
   Future<void> write(String key, Map<String, dynamic> json) async {
+    _mem[key] = json;
     try {
       final p = await SharedPreferences.getInstance();
       await p.setString(
@@ -28,7 +58,7 @@ class ApiCache {
         }),
       );
     } catch (_) {
-      // 缓存失败绝不能影响业务请求
+      // 落盘失败不影响内存快照
     }
   }
 
@@ -37,18 +67,9 @@ class ApiCache {
     String key,
     T Function(dynamic) parse,
   ) async {
+    final v = _mem[key];
+    if (v == null) return null;
     try {
-      final p = await SharedPreferences.getInstance();
-      final raw = p.getString('$_prefix$key');
-      if (raw == null) return null;
-      final envelope = jsonDecode(raw) as Map<String, dynamic>;
-      final t = envelope['t'];
-      if (t is! num) return null;
-      final age = DateTime.now().difference(
-          DateTime.fromMillisecondsSinceEpoch(t.toInt()));
-      if (age > _maxAge || age.inMilliseconds < -60000) return null;
-      final v = envelope['v'];
-      if (v is! Map<String, dynamic>) return null;
       return ApiResponse<T>(
         code: (v['code'] as num?)?.toInt() ?? 0,
         message: (v['message'] as String?) ?? '',
@@ -59,38 +80,21 @@ class ApiCache {
     }
   }
 
-  /// 直接取原始 JSON（网络层短路用）
-  Future<Map<String, dynamic>?> readRaw(String key) async {
-    try {
-      final p = await SharedPreferences.getInstance();
-      final raw = p.getString('$_prefix$key');
-      if (raw == null) return null;
-      final envelope = jsonDecode(raw) as Map<String, dynamic>;
-      final t = envelope['t'];
-      if (t is! num) return null;
-      final age = DateTime.now()
-          .difference(DateTime.fromMillisecondsSinceEpoch(t.toInt()));
-      if (age > _maxAge || age.inMilliseconds < -60000) return null;
-      final v = envelope['v'];
-      return v is Map<String, dynamic> ? v : null;
-    } catch (_) {
-      return null;
-    }
-  }
+  /// 直接取原始 JSON
+  Future<Map<String, dynamic>?> readRaw(String key) async => _mem[key];
 
-  /// 清空全部缓存（写操作成功后调用，避免读到旧数据）
+  Future<bool> has(String key) async => _mem.containsKey(key);
+
+  /// 清空全部缓存（仅退出登录/切换身份时调用；写操作不再清缓存）
   Future<void> clearAll() async {
+    _mem.clear();
     try {
       final p = await SharedPreferences.getInstance();
-      final keys = p.getKeys().where((k) => k.startsWith(_prefix)).toList();
-      for (final k in keys) {
+      for (final k in p.getKeys().where((k) => k.startsWith(_prefix)).toList()) {
         await p.remove(k);
       }
     } catch (_) {}
   }
-
-  /// 是否有可用缓存
-  Future<bool> has(String key) async => (await readRaw(key)) != null;
 
   /// 用请求路径与查询参数生成稳定的缓存 key（过滤掉 sharecode）。
   static String keyFor(String path, Map<String, dynamic> query) {

@@ -22,6 +22,8 @@ import 'pages/settings_page.dart' show UserManagementPage;
 import 'pages/splash_page.dart';
 import 'services/accounts.dart';
 import 'services/api.dart';
+import 'services/api_cache.dart';
+import 'services/local_ledger.dart';
 import 'services/widget_link.dart';
 import 'services/auth.dart';
 import 'services/device_auth.dart';
@@ -103,11 +105,15 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
 
   /// 本机账号仓库与设备能力先就绪，再恢复会话（冷启动 ≤1.5s 纯本地渲染）。
   Future<void> _bootstrap() async {
+    // 本地快照先预加载进内存：后面所有数据读取都能同步命中，零等待
+    await ApiCache.instance.preload();
+    await LocalLedger.instance.preload();
     await _accounts.load();
     await _deviceAuth.init();
     await _auth.bootstrap();
-    // 离线队列补发：不阻塞首屏，联网后自动把本地记账同步上去
+    // 离线队列补发 + 静默暖机同步：都不阻塞首屏
     unawaited(ApiClient.instance.syncPending());
+    ApiClient.instance.warmUp();
     // 主题偏好（跟随系统/浅色/深色），失败静默走默认
     await _theme.load();
   }
@@ -122,6 +128,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
         // 否则会先弹一条「云端同步暂时失败」的假故障。
         unawaited(SyncStatusService.instance.resume());
         unawaited(ApiClient.instance.syncPending());
+        ApiClient.instance.warmUp();
       }
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {

@@ -440,12 +440,15 @@ class _OverviewPageState extends State<OverviewPage>
               barColor: done ? Design.loss : color,
               left: '本月存入',
               right: monthTarget > 0
-                  ? (thisMonth >= monthTarget - 0.005
-                      ? '${f.format(thisMonth)} / ${f.format(monthTarget)} · 已存满'
-                      : '${f.format(thisMonth)} / ${f.format(monthTarget)} · 还差 ${f.format(monthTarget - thisMonth)}')
+                  ? '${f.format(thisMonth)} / ${f.format(monthTarget)}'
                   : (thisMonth > 0
                       ? '本月已存 ${f.format(thisMonth)}'
                       : '本月尚未发薪'),
+              sub: monthTarget > 0
+                  ? (done
+                      ? '本月应存已存满'
+                      : '本月还差 ${f.format(monthTarget - thisMonth)} 元')
+                  : null,
             ),
             // 总目标进度（应急/养老等有目标值的桶才有）
             if (totalTarget != null && totalTarget > 0) ...[
@@ -471,6 +474,7 @@ class _OverviewPageState extends State<OverviewPage>
     required String left,
     required String right,
     bool faint = false,
+    String? sub,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -505,9 +509,21 @@ class _OverviewPageState extends State<OverviewPage>
                 faint ? barColor.withValues(alpha: 0.45) : barColor),
           ),
         ),
+        if (sub != null) ...[
+          const SizedBox(height: 4),
+          Text(sub,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Design.caption(context).copyWith(
+                  color: doneColor(context),
+                  fontFeatures: const [FontFeature.tabularFigures()])),
+        ],
       ],
     );
   }
+
+  /// 「还差」提示色：未存满用暖色，存满用绿
+  Color doneColor(BuildContext context) => Design.wealth(context);
 
 
   // 2x2 卡片阵列：4 个关键指标（手机系统小卡片风格）

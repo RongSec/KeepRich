@@ -6,6 +6,9 @@ import 'package:family_finance_app/models.dart';
 import 'package:family_finance_app/pages/bookkeeping_page.dart';
 import 'package:family_finance_app/pages/overview_page.dart';
 import 'package:family_finance_app/services/api.dart';
+import 'package:family_finance_app/services/api_cache.dart';
+import 'package:family_finance_app/services/local_ledger.dart';
+import 'package:family_finance_app/services/offline_queue.dart';
 import 'package:family_finance_app/services/data_bus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -51,7 +54,8 @@ Map<String, dynamic> _txJson({int id = 1, String note = '买菜'}) {
     'category': 'daily',
     'amount': 12.5,
     'note': note,
-    'occurredAt': 1794300000,
+    // 用当月时间：页面默认筛选「本月」，本地账本按真实时间过滤
+    'occurredAt': DateTime.now().millisecondsSinceEpoch ~/ 1000 - 3600,
   };
 }
 
@@ -140,6 +144,10 @@ void main() {
       HttpOverrides.global = _RealHttpOverrides();
       SharedPreferences.setMockInitialValues(<String, Object>{});
       FlutterSecureStorage.setMockInitialValues(<String, String>{});
+      // 本地优先快照/账本/队列是全局单例，测试间必须清空隔离
+      await ApiCache.instance.clearAll();
+      await LocalLedger.instance.clear();
+      await OfflineQueue.instance.clear();
       txPosts = 0;
       route = (req) async => _respond(req, _ok(<String, dynamic>{}));
       // 服务端监听必须在真实 zone 注册：fake zone 里的连接事件不会被处理
@@ -251,7 +259,10 @@ void main() {
       await tester.pump();
       await tester.tap(find.text('保存'));
       await _settle(tester);
-      expect(txPosts, 1);
+      // 本地优先：保存先写本地账本（并可能已补发到后端）→ 发出或入队都算成功
+      final queued = await tester.runAsync(() => OfflineQueue.instance.all());
+      expect(txPosts + (queued?.length ?? 0), 1,
+          reason: '正常存钱应已保存（发到后端或进入待同步队列）');
       await _burnPendingTimers(tester);
     });
 
@@ -288,7 +299,10 @@ void main() {
       await tester.pump();
       await tester.tap(find.text('保存'));
       await _settle(tester);
-      expect(txPosts, 1, reason: '消费额度透支应放行并发到后端');
+      // 本地优先：保存先写本地账本（并可能已补发到后端）
+      final queued2 = await tester.runAsync(() => OfflineQueue.instance.all());
+      expect(txPosts + (queued2?.length ?? 0), 1,
+          reason: '消费额度透支应放行并保存');
       await _burnPendingTimers(tester);
     });
 

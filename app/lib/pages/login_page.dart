@@ -254,7 +254,8 @@ class _LoginPageState extends State<LoginPage>
 
     // 本地优先：本地已有会话就直接进壳，不再等设备凭据换取新 token
     // （指纹只是"解锁本机已登录的会话"，会话有效性由后台校验兜底）
-    if (ApiClient.instance.hasToken) {
+    if (account.uid > 0) {
+      await ApiClient.instance.setIdentity(account.uid);
       auth.enterFromLocal(account);
       context.go('/overview');
       return;

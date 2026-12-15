@@ -24,6 +24,7 @@ import (
 	"github.com/yourname/family-finance/backend/internal/auth"
 	"github.com/yourname/family-finance/backend/internal/cloudsync"
 	"github.com/yourname/family-finance/backend/internal/database"
+	"github.com/yourname/family-finance/backend/internal/services"
 	"github.com/yourname/family-finance/backend/internal/middleware"
 	"github.com/yourname/family-finance/backend/internal/routes"
 )
@@ -49,6 +50,28 @@ func main() {
 	defer flusherCancel()
 	go auth.R().RunFlusher(flusherCtx, time.Duration(config.AuthParams().TouchFlushSec)*time.Second)
 	log.Printf("[auth] session flusher started (every=%ds)", config.AuthParams().TouchFlushSec)
+
+	// ---- 月末自动补存 ----
+	// 每月最后一天检查各桶「本月还差多少」，按 储蓄→投资→应急→养老 顺序
+	// 从待支配自动补存；同月同桶只补一次（按备注幂等）。每小时检查一次。
+	go func() {
+		run := func() {
+			res, err := services.RunMonthEndAllocation(database.DB, time.Now())
+			if err != nil {
+				log.Printf("[month-end] 自动补存失败: %v", err)
+				return
+			}
+			for _, r := range res {
+				log.Printf("[month-end] %s 桶 %s 补存 %.2f", r.Scope, r.Bucket, r.Amount)
+			}
+		}
+		run()
+		t := time.NewTicker(time.Hour)
+		defer t.Stop()
+		for range t.C {
+			run()
+		}
+	}()
 
 	// ---- 云快照同步：Init → StartupPull ----
 	// 启动时先拉一次，把"云端是唯一事实源"落实到进程启动顺序里。

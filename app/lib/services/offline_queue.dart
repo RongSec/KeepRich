@@ -45,6 +45,18 @@ class OfflineQueue {
     await _save(items);
   }
 
+  /// 修改队列里某条待同步操作的 body（编辑离线新增的账单时用）
+  Future<void> updateBody(int id, Map<String, dynamic> body) async {
+    final items = await all();
+    for (final e in items) {
+      if ((e['id'] as num?)?.toInt() == id) {
+        e['body'] = body;
+        break;
+      }
+    }
+    await _save(items);
+  }
+
   Future<void> remove(int id) async {
     final items = await all();
     items.removeWhere((e) => (e['id'] as num?)?.toInt() == id);

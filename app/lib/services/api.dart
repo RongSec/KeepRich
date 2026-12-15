@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config.dart';
 import 'api_cache.dart';
+import 'local_ledger.dart';
 import 'offline_queue.dart';
 import 'data_bus.dart';
 import '../models.dart';
@@ -79,6 +80,12 @@ class ApiClient {
   }
 
   late Dio _dio;
+
+  /// 本地优先身份：uid 就是身份，不再依赖 token（token 仍兼容 Web/管理后台）
+  int? _uid;
+  int? get uid => _uid;
+  bool get hasIdentity => _uid != null || _accessToken != null;
+  static const String _kUid = 'fw_uid';
   /// 正在后台刷新的缓存 key，避免同一接口并发重复刷新
   final Set<String> _refreshing = {};
   /// 广播节流：后台刷新触发页面重载，重载又触发刷新，防止循环
@@ -152,7 +159,10 @@ class ApiClient {
         // 记录本次请求实际使用的 token：401 回来时若它已不是当前 token，
         // 说明期间已重新登录/刷新（如指纹登录换新会话），绝不能清掉新登录态。
         options.extra['tokenUsed'] = _accessToken;
-        if (_accessToken != null) {
+        if (_uid != null) {
+          // 本地优先身份：请求只带 X-Finance-UID，服务端按 uid 识别
+          options.headers['X-Finance-UID'] = '$_uid';
+        } else if (_accessToken != null) {
           options.headers['Authorization'] = 'Bearer $_accessToken';
           // 云托管网关会用自家 JWT 覆盖 Authorization 头（实测确认），
           // X-Finance-Token 是实测可透传的自定义头，后端优先从它取
@@ -170,9 +180,9 @@ class ApiClient {
         if (enableCacheShortCircuit &&
             options.method == 'GET' &&
             options.extra['bgRefresh'] != true &&
-            _accessToken != null) {
+            hasIdentity) {
           final key = ApiCache.keyFor(options.path, options.queryParameters);
-          final cached = await ApiCache.instance.readRaw(key);
+          final cached = ApiCache.instance.peek(key);
           if (cached != null) {
             handler.resolve(Response<dynamic>(
               requestOptions: options,
@@ -207,13 +217,28 @@ class ApiClient {
         if (resp.requestOptions.method != 'GET' &&
             d is Map &&
             d['code'] == 0) {
-          // 写完必须让缓存失效，且要等清完再放行响应，
-          // 否则页面随后的 GET 会在缓存清掉前命中旧数据
+          // 写成功：只推进代次（旧代次的迟到后台刷新不再回写快照），
+          // 绝不整库清缓存 —— 本地快照要一直能用来秒开
           _cacheGen++;
-          await ApiCache.instance.clearAll();
           markDataChanged();
         }
+        // /transactions 的响应合并进本地账本（按 id 取新）
+        if (resp.requestOptions.method == 'GET' &&
+            resp.requestOptions.path.endsWith('/transactions') &&
+            d is Map &&
+            _codeOf(d) == 0 &&
+            d['data'] is Map) {
+          final list = (d['data'] as Map)['list'];
+          if (list is List) {
+            LocalLedger.instance.upsertAll(list);
+          }
+        }
         if (resp.statusCode != 401) {
+          handler.next(resp);
+          return;
+        }
+        // uid 身份模式不依赖会话/token，401 直接交给业务侧处理，不触发全局失效
+        if (_uid != null) {
           handler.next(resp);
           return;
         }
@@ -322,34 +347,88 @@ class ApiClient {
 
   /// 把离线队列里的写操作补发到服务端（联网后调用）
   Future<int> syncPending() async {
-    if (!hasToken) return 0;
-    final items = await OfflineQueue.instance.all();
-    if (items.isEmpty) return 0;
-    var done = 0;
-    for (final item in items) {
-      try {
-        final req = RequestOptions(
-          path: item['path'] as String,
-          method: item['method'] as String,
-          data: item['body'],
-          queryParameters:
-              Map<String, dynamic>.from(item['query'] as Map? ?? const {}),
-          extra: <String, dynamic>{'fromQueue': true},
-        );
-        final resp = await _dio.fetch<dynamic>(req);
-        if (resp.statusCode != null && resp.statusCode! < 400) {
-          await OfflineQueue.instance.remove((item['id'] as num).toInt());
-          done++;
+    if (!hasIdentity) return 0;
+    if (_syncing) return 0;
+    _syncing = true;
+    try {
+      final items = await OfflineQueue.instance.all();
+      if (items.isEmpty) return 0;
+      var done = 0;
+      for (final item in items) {
+        try {
+          final path = item['path'] as String;
+          final method = item['method'] as String;
+          final req = RequestOptions(
+            baseUrl: _dio.options.baseUrl,
+            path: path,
+            method: method,
+            data: item['body'],
+            queryParameters:
+                Map<String, dynamic>.from(item['query'] as Map? ?? const {}),
+            extra: <String, dynamic>{'fromQueue': true},
+          );
+          final resp = await _dio.fetch<dynamic>(req);
+          final d = resp.data;
+          final ok = resp.statusCode != null &&
+              resp.statusCode! < 400 &&
+              (d is! Map || _codeOf(d) == 0);
+          if (ok) {
+            // 同步成功后把本地账本对齐到服务端结果
+            if (method == 'DELETE' && path.contains('/transactions/')) {
+              final id = int.tryParse(path.split('/').last);
+              if (id != null) LocalLedger.instance.remove(id);
+            } else if (d is Map && d['data'] is Map) {
+              // POST/PUT 成功：服务端返回的完整记录并进本地账本，
+              // 这样待同步的临时记录移除后列表不会闪空
+              LocalLedger.instance.upsertAll(<dynamic>[d['data']]);
+            }
+            await OfflineQueue.instance.remove((item['id'] as num).toInt());
+            done++;
+          }
+        } catch (_) {
+          break; // 网络仍不通，下次再试
         }
-      } catch (_) {
-        break; // 网络仍不通，下次再试
       }
+      if (done > 0) markDataChanged();
+      return done;
+    } finally {
+      _syncing = false;
     }
-    if (done > 0) {
-      await ApiCache.instance.clearAll();
-      markDataChanged();
+  }
+
+  bool _syncing = false;
+
+  /// 启动/回前台后的静默暖机：把各口径的关键数据在后台拉一遍写进本地快照，
+  /// 这样任何页面（含各 tab、筛选）第一次打开就有本地数据可显示。
+  void warmUp() {
+    if (!hasIdentity) return;
+    final reqs = <(String, Map<String, dynamic>)>[
+      ('/overview', {'scope': 'family'}),
+      ('/overview', {'scope': 'personal'}),
+      ('/overview/chart', {'scope': 'family', 'period': 'month'}),
+      ('/overview/chart', {'scope': 'personal', 'period': 'month'}),
+      ('/plan', {'scope': 'family'}),
+      ('/plan', {'scope': 'personal'}),
+      ('/family', {}),
+      ('/family/members', {}),
+      for (final sc in ['family', 'personal'])
+        for (final ty in ['expense', 'income', 'transfer'])
+          ('/transactions', {'scope': sc, 'type': ty, 'page': 1, 'size': 30}),
+    ];
+    for (final r in reqs) {
+      _bgGet(r.$1, r.$2);
     }
-    return done;
+  }
+
+  /// 后台静默 GET（不阻塞页面，成功后写快照并广播）
+  void _bgGet(String path, Map<String, dynamic> query) {
+    final req = RequestOptions(
+      baseUrl: _dio.options.baseUrl,
+      path: path,
+      method: 'GET',
+      queryParameters: Map<String, dynamic>.from(query),
+    );
+    unawaited(_backgroundRefresh(req, ApiCache.keyFor(path, query)));
   }
 
   /// 后台刷新缓存：不阻塞页面，成功后广播让页面自动更新
@@ -468,7 +547,30 @@ class ApiClient {
     }
   }
 
+  Future<void> setIdentity(int uid) async {
+    _uid = uid;
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setInt(_kUid, uid);
+      await p.setString('fw_identity_mode', 'uid');
+    } catch (_) {}
+  }
+
+  Future<void> clearIdentity() async {
+    _uid = null;
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.remove(_kUid);
+      await p.remove('fw_identity_mode');
+    } catch (_) {}
+  }
+
   Future<void> loadTokens() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      final savedUid = p.getInt(_kUid);
+      if (savedUid != null && savedUid > 0) _uid = savedUid;
+    } catch (_) {}
     _accessToken = await _readStored('access_token');
     _refreshToken = await _readStored('refresh_token');
     final rawExpire = await _readStored('access_expire_at');
@@ -507,6 +609,7 @@ class ApiClient {
     await _deleteStored('access_token');
     await _deleteStored('refresh_token');
     await _deleteStored('access_expire_at');
+    await clearIdentity();
   }
 
   /// 登录/注册/设备登录成功后统一落盘（含 expiresIn 推算的过期时刻）。
@@ -703,7 +806,7 @@ class ApiClient {
     int page = 1,
     int size = 50,
   }) async {
-    final r = await _dio.get('/transactions', queryParameters: {
+    final query = <String, dynamic>{
       'scope': scope,
       if (memberUid != null && memberUid > 0) 'memberUid': memberUid,
       if (type != null) 'type': type,
@@ -714,13 +817,62 @@ class ApiClient {
       if (exceedWorry != null) 'exceedWorry': exceedWorry,
       'page': page,
       'size': size,
-    });
+    };
+    // 本地账本优先：只要本地有账单快照（或待同步操作），立即按本地数据算一份返回，
+    // 任意筛选/页签都不用等网络；同时后台静默拉最新覆盖快照。
+    if (enableCacheShortCircuit && hasIdentity) {
+      if (await LocalLedger.instance.hasAny()) {
+        final ov = ApiCache.instance
+            .peek(ApiCache.keyFor('/overview', {'scope': scope}));
+        final worry = (((ov?['data'] as Map?)?['worryFreePerBuy']) as num?)
+                ?.toDouble() ??
+            0;
+        // 家庭成员列表（快照里有就用，用于家庭口径过滤）
+        Set<int>? memberIds;
+        final mem = ApiCache.instance.peek(ApiCache.keyFor('/family/members', {}));
+        if (mem != null && mem['data'] is List) {
+          memberIds = (mem['data'] as List)
+              .whereType<Map>()
+              .map((e) => (e['userId'] as num?)?.toInt() ?? 0)
+              .where((e) => e > 0)
+              .toSet();
+        }
+        final local = await LocalLedger.instance.query(
+          scope: scope,
+          type: type,
+          category: category,
+          recorder: recorder,
+          memberUid: memberUid,
+          startAt: startAt,
+          endAt: endAt,
+          exceedWorry: exceedWorry,
+          page: page,
+          size: size,
+          worryPerBuy: worry,
+          myUid: _uid,
+          familyMemberIds: memberIds,
+        );
+        _bgGet('/transactions', query);
+        return ApiResponse<Map<String, dynamic>>(
+            code: 0, message: '', data: local);
+      }
+    }
+    final r = await _dio.get('/transactions', queryParameters: query);
     return ApiResponse.fromJson(
         r.data as Map<String, dynamic>, (d) => d as Map<String, dynamic>);
   }
 
   Future<ApiResponse<Map<String, dynamic>>> createTx(
       Map<String, dynamic> body) async {
+    // 本地优先：先写本地账本（带待同步标记）立即成功，网络补发交给后台
+    if (enableCacheShortCircuit) {
+      final tid = await LocalLedger.instance.applyCreate(body);
+      _cacheGen++;
+      markDataChanged();
+      unawaited(syncPending());
+      return ApiResponse<Map<String, dynamic>>(
+          code: 0, message: '已保存', data: <String, dynamic>{'id': tid});
+    }
     final r = await _dio.post('/transactions', data: body);
     return ApiResponse.fromJson(
         r.data as Map<String, dynamic>, (d) => d as Map<String, dynamic>);
@@ -1148,12 +1300,28 @@ class ApiClient {
   // ===== 账单编辑 =====
   Future<ApiResponse<Map<String, dynamic>>> updateTx(
       int id, Map<String, dynamic> body) async {
+    if (enableCacheShortCircuit) {
+      await LocalLedger.instance.applyUpdate(id, body);
+      _cacheGen++;
+      markDataChanged();
+      unawaited(syncPending());
+      return ApiResponse<Map<String, dynamic>>(
+          code: 0, message: '已保存', data: <String, dynamic>{'id': id});
+    }
     final r = await _dio.put('/transactions/$id', data: body);
     return ApiResponse.fromJson(
         r.data as Map<String, dynamic>, (d) => d as Map<String, dynamic>);
   }
 
   Future<ApiResponse<Map<String, dynamic>>> deleteTxFallback(int id) async {
+    if (enableCacheShortCircuit) {
+      await LocalLedger.instance.applyDelete(id);
+      _cacheGen++;
+      markDataChanged();
+      unawaited(syncPending());
+      return ApiResponse<Map<String, dynamic>>(
+          code: 0, message: '已删除', data: <String, dynamic>{'id': id});
+    }
     final r = await _dio.delete('/transactions/$id');
     return ApiResponse.fromJson(
         r.data as Map<String, dynamic>, (d) => d as Map<String, dynamic>);

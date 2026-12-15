@@ -8,7 +8,7 @@ import 'package:intl/intl.dart';
 
 import '../models.dart';
 import '../services/api.dart';
-import '../services/offline_queue.dart';
+import '../services/local_ledger.dart';
 import '../widgets/date_range_sheet.dart';
 import '../theme.dart';
 import '../services/data_bus.dart';
@@ -137,29 +137,6 @@ class _BookkeepingPageState extends State<BookkeepingPage> {
       final raw = r.data!['list'] as List? ?? [];
       final list =
           raw.map((e) => TxRecord.fromJson(e as Map<String, dynamic>)).toList();
-      // 离线记的账立刻显示在本机列表里（标「待同步」），不等网络
-      final offlineQs = await OfflineQueue.instance.all();
-      final pending = <TxRecord>[];
-      for (final q in offlineQs) {
-        if (q['method'] != 'POST' ||
-            !(q['path'] as String).endsWith('/transactions')) continue;
-        final b = q['body'];
-        if (b is! Map<String, dynamic>) continue;
-        pending.add(TxRecord.fromJson(<String, dynamic>{
-          'id': -(q['id'] as num).toInt(),
-          'uid': 0,
-          'scope': b['scope'] ?? _scope,
-          'type': b['type'] ?? 'expense',
-          'category': b['category'] ?? '',
-          'amount': b['amount'] ?? 0,
-          'note': '${b['note'] ?? ''}（待同步）',
-          'occurredAt': b['occurredAt'] ??
-              (q['at'] as num? ?? DateTime.now().millisecondsSinceEpoch) ~/ 1000,
-          'sourceBucket': b['sourceBucket'] ?? '',
-          'targetBucket': b['targetBucket'] ?? '',
-        }));
-      }
-      list.insertAll(0, pending);
       setState(() {
         // 按 id 去重合并：并发刷新/分页重叠时绝不重复入账
         final seen = _list.map((e) => e.id).toSet();
@@ -1654,6 +1631,9 @@ class _AddTxSheetState extends State<_AddTxSheet> {
       'category': _category,
       'amount': v,
       'note': _note.text,
+      // 记下登记时刻：离线补发时服务端按它入账，不会变成同步时刻
+      if (widget.existing == null)
+        'occurredAt': DateTime.now().millisecondsSinceEpoch ~/ 1000,
     };
     if (_loanRef != null && _loanRef!.isNotEmpty) body['loanRef'] = _loanRef;
     if (_targetBucket != null && _targetBucket!.isNotEmpty) {
@@ -1727,20 +1707,20 @@ class _AddTxSheetState extends State<_AddTxSheet> {
 
   /// 查近 7 天是否有同类型、同金额的账单；有则返回最早那条用于提示。
   Future<TxRecord?> _findRecentSameAmount(double amount) async {
+    // 本地账本查近 7 天同额（不走网络，记账永远不用等）
     try {
       final start =
           DateTime.now().subtract(const Duration(days: 7)).millisecondsSinceEpoch ~/ 1000;
-      final r = await ApiClient.instance.txPage(
-        scope: widget.scope,
-        type: _type,
-        startAt: start,
-        size: 200,
-      );
-      if (!r.ok || r.data == null) return null;
-      final raw = r.data!['list'] as List? ?? const [];
-      for (final e in raw) {
-        final rec = TxRecord.fromJson(e as Map<String, dynamic>);
-        if ((rec.amount - amount).abs() < 0.005) return rec;
+      final all = await LocalLedger.instance.view();
+      for (final e in all) {
+        if ((e['scope'] ?? 'personal') != widget.scope) continue;
+        if (e['type'] != _type) continue;
+        final at = (e['occurredAt'] as num?)?.toInt() ?? 0;
+        if (at < start) continue;
+        final amt = (e['amount'] as num?)?.toDouble() ?? 0;
+        if ((amt - amount).abs() < 0.005) {
+          return TxRecord.fromJson(Map<String, dynamic>.from(e));
+        }
       }
     } catch (_) {}
     return null;

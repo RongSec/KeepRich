@@ -4,6 +4,9 @@ import 'dart:io';
 import 'package:family_finance_app/config.dart';
 import 'package:family_finance_app/pages/bookkeeping_page.dart';
 import 'package:family_finance_app/services/api.dart';
+import 'package:family_finance_app/services/api_cache.dart';
+import 'package:family_finance_app/services/local_ledger.dart';
+import 'package:family_finance_app/services/offline_queue.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -98,6 +101,10 @@ void main() {
       ApiClient.enableCacheShortCircuit = false;
       SharedPreferences.setMockInitialValues(<String, Object>{});
       FlutterSecureStorage.setMockInitialValues(<String, String>{});
+      // 本地优先快照/账本/队列是全局单例，测试间必须清空隔离
+      await ApiCache.instance.clearAll();
+      await LocalLedger.instance.clear();
+      await OfflineQueue.instance.clear();
       deleteCalls = 0;
       _serverList = [
         _txJson(
