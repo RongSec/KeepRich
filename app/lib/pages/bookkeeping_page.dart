@@ -1770,6 +1770,62 @@ class _AddTxSheetState extends State<_AddTxSheet> {
     );
   }
 
+  /// 收入 / 支出 / 存钱 分段切换：每段都有明确描边，选中段用该类型语义色高亮
+  Widget _typeSwitch() {
+    final entries = TxType.labels.entries.toList();
+    final dark = Design.isDark(context);
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: Design.panelAlt(context),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+            color: dark ? const Color(0x38FFFFFF) : const Color(0x24000000),
+            width: 0.8),
+      ),
+      child: Row(
+        children: [
+          for (var i = 0; i < entries.length; i++) ...[
+            if (i > 0) const SizedBox(width: 6),
+            Expanded(child: _typeSeg(entries[i].key, entries[i].value)),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _typeSeg(String key, String label) {
+    final selected = _type == key;
+    final c = _BookkeepingPageState.colorOf(key);
+    final dark = Design.isDark(context);
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: () => _onTypeChanged(key),
+      child: Container(
+        height: 46,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? c.withValues(alpha: 0.16) : Colors.transparent,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: selected
+                ? c
+                : (dark ? const Color(0x24FFFFFF) : const Color(0x1A000000)),
+            width: selected ? 1.2 : 0.8,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 15,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            color: selected ? c : Design.secondaryText(context),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final cats = _type == TxType.income
@@ -1803,15 +1859,7 @@ class _AddTxSheetState extends State<_AddTxSheet> {
               textAlign: TextAlign.center),
           const SizedBox(height: 12),
           // 类型切换（仅新增时）
-          if (widget.existing == null)
-            SegmentedButton<String>(
-              segments: [
-                for (final e in TxType.labels.entries)
-                  ButtonSegment(value: e.key, label: Text(e.value)),
-              ],
-              selected: {_type},
-              onSelectionChanged: (s) => _onTypeChanged(s.first),
-            ),
+          if (widget.existing == null) _typeSwitch(),
           const SizedBox(height: 12),
           Text('$label类型', style: Theme.of(context).textTheme.bodySmall),
           const SizedBox(height: 4),
@@ -2128,6 +2176,8 @@ class _AddTxSheetState extends State<_AddTxSheet> {
               _category != TxCategory.expenseLoanRepay)
             TextField(
               controller: _amount,
+              style:
+                  const TextStyle(fontSize: 24, fontWeight: FontWeight.w600),
               keyboardType:
                   const TextInputType.numberWithOptions(decimal: true),
               inputFormatters: [
@@ -2137,8 +2187,8 @@ class _AddTxSheetState extends State<_AddTxSheet> {
               decoration: InputDecoration(
                 labelText: '金额',
                 prefixText: '¥ ',
-                prefixStyle:
-                    TextStyle(color: color, fontWeight: FontWeight.w700),
+                prefixStyle: TextStyle(
+                    color: color, fontWeight: FontWeight.w700, fontSize: 20),
               ),
             ),
           // 存钱金额超待支配余额：就地红字中文提示（提交前也会拦下）
@@ -2211,14 +2261,18 @@ class _AddTxSheetState extends State<_AddTxSheet> {
           const SizedBox(height: 16),
           FilledButton(
             onPressed: _busy ? null : _submit,
-            style: FilledButton.styleFrom(backgroundColor: color),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(52),
+            ),
             child: _busy
                 ? const SizedBox(
                     width: 18,
                     height: 18,
                     child: CircularProgressIndicator(
                         strokeWidth: 2, color: Colors.white))
-                : const Text('保存', style: TextStyle(color: Colors.white)),
+                : const Text('保存',
+                    style: TextStyle(
+                        fontSize: 16, fontWeight: FontWeight.w700)),
           ),
           const SizedBox(height: 16),
         ],

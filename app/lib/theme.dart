@@ -121,6 +121,7 @@ class AppTheme {
     final card = dark ? const Color(0xFF1C1C1E) : const Color(0xFFFFFFFF);
     final grouped = dark ? const Color(0xFF000000) : const Color(0xFFF2F2F7);
     final separator = dark ? const Color(0x545458) : const Color(0xFF3C3C432E);
+    final inputBorder = dark ? const Color(0x38FFFFFF) : const Color(0x24000000);
     final accent = dark ? accentDark : accentLight;
     final accentTxt = dark ? const Color(0xFF3F9EFF) : const Color(0xFF0062CE);
 
@@ -246,17 +247,18 @@ class AppTheme {
         hintStyle: TextStyle(color: dim.withValues(alpha: 0.85), fontSize: 15),
         prefixIconColor: dim,
         suffixIconColor: dim,
+        // 输入框描边要看得见：深色用 22% 白，浅色用 14% 黑
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(radiusControl),
-          borderSide: BorderSide(color: separator),
+          borderSide: BorderSide(color: inputBorder),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(radiusControl),
-          borderSide: BorderSide(color: separator),
+          borderSide: BorderSide(color: inputBorder),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(radiusControl),
-          borderSide: BorderSide(color: accent, width: 2),
+          borderSide: BorderSide(color: accent, width: 1.6),
         ),
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
