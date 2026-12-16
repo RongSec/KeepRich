@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
 import '../design.dart';
@@ -50,9 +49,7 @@ class _OverviewPageState extends State<OverviewPage>
 
   bool _loading = true;
   OverviewData? _ov;
-  ChartData? _chart;
   String _scope = 'personal';
-  String _chartPeriod = 'month'; // month 或 year
   String? _error;
   /// 当前显示的是本地缓存（后台正在同步）
   bool _fromCache = false;
@@ -111,10 +108,6 @@ class _OverviewPageState extends State<OverviewPage>
         _error = null;
       });
     }
-    // 图表与概览**并行**发起，且概览一到就出画面（图表后到再补），
-    // 少一次串行往返，首屏就能早几百毫秒看到数字。
-    final chartF =
-        ApiClient.instance.overviewChart(scope: _scope, period: _chartPeriod);
     var r = await ApiClient.instance.overview(scope: _scope);
     if (!mounted) return;
     if (!r.ok) {
@@ -137,11 +130,6 @@ class _OverviewPageState extends State<OverviewPage>
       _fromCache = false;
       _loading = false;
     });
-    final cr = await chartF;
-    if (!mounted) return;
-    if (cr.ok && cr.data != null) {
-      setState(() => _chart = cr.data);
-    }
     // 同步桌面小卡片（失败不影响主流程，服务内部已兜底）。
     // 卡片显示「剩余可消费 / 当月已消费」，家庭/个人两口径都写入，
     // 卡片上切换范围时原生侧换 key 读取，因此这里顺带取另一口径的数据。
@@ -167,14 +155,7 @@ class _OverviewPageState extends State<OverviewPage>
     }
   }
 
-  Future<void> _reloadChart() async {
-    final cr = await ApiClient.instance
-        .overviewChart(scope: _scope, period: _chartPeriod);
-    if (!mounted) return;
-    setState(() {
-      _chart = cr.ok ? cr.data : null;
-    });
-  }
+
 
   @override
   Widget build(BuildContext context) {
@@ -187,9 +168,16 @@ class _OverviewPageState extends State<OverviewPage>
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: SegmentedButton<String>(
+                // 去掉选中前的 ✓ 图标（会把文字挤偏），让「家庭 / 个人」严格居中
+                showSelectedIcon: false,
+                style: SegmentedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                  textStyle: const TextStyle(
+                      fontSize: 13, fontWeight: FontWeight.w600),
+                ),
                 segments: const [
                   ButtonSegment(value: 'family', label: Text('家庭')),
-                    ButtonSegment(value: 'personal', label: Text('个人'))
+                  ButtonSegment(value: 'personal', label: Text('个人')),
                 ],
                 selected: {_scope},
                 onSelectionChanged: (s) {
@@ -234,8 +222,6 @@ class _OverviewPageState extends State<OverviewPage>
                   _bucketPanel(),
                   const SizedBox(height: 26),
                   _topPurchasesCard(theme),
-                  const SizedBox(height: 12),
-                  _trendChartCard(theme),
                   const SizedBox(height: 28),
                 ],
               ),
@@ -573,143 +559,6 @@ class _OverviewPageState extends State<OverviewPage>
         ),
       ),
     );
-  }
-
-  // 家庭总财富趋势
-  Widget _trendChartCard(ThemeData theme) {
-    final w = _chart?.wealth ?? [];
-    if (w.isEmpty) {
-      return Card(
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Text('暂无财富数据', style: theme.textTheme.titleMedium),
-        ),
-      );
-    }
-    double maxV = 0;
-    double minV = double.infinity;
-    for (final p in w) {
-      if (p.totalWealth > maxV) maxV = p.totalWealth;
-      if (p.totalWealth < minV) minV = p.totalWealth;
-    }
-    if (maxV == 0) maxV = 1;
-    if (minV == double.infinity) minV = 0;
-    final spots = <FlSpot>[];
-    for (var i = 0; i < w.length; i++) {
-      spots.add(FlSpot(i.toDouble(), w[i].totalWealth));
-    }
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(children: [
-              Text('家庭总财富曲线', style: theme.textTheme.titleMedium),
-              const Spacer(),
-              _legendDot(theme.colorScheme.primary, '总财富'),
-              const SizedBox(width: 8),
-              SegmentedButton<String>(
-                segments: const [
-                  ButtonSegment(
-                      value: 'month',
-                      label: Text('月', style: TextStyle(fontSize: 12))),
-                  ButtonSegment(
-                      value: 'year',
-                      label: Text('年', style: TextStyle(fontSize: 12))),
-                ],
-                selected: {_chartPeriod},
-                onSelectionChanged: (s) {
-                  setState(() => _chartPeriod = s.first);
-                  _reloadChart();
-                },
-                style: const ButtonStyle(
-                  visualDensity: VisualDensity.compact,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-              ),
-            ]),
-            const SizedBox(height: 6),
-            SizedBox(
-              height: 200,
-              child: LineChart(
-                LineChartData(
-                  minY: minV < 0 ? minV * 1.1 : 0,
-                  maxY: maxV * 1.1,
-                  gridData:
-                      const FlGridData(show: true, drawVerticalLine: false),
-                  borderData: FlBorderData(show: false),
-                  titlesData: FlTitlesData(
-                    rightTitles: const AxisTitles(
-                        sideTitles: SideTitles(showTitles: false)),
-                    topTitles: const AxisTitles(
-                        sideTitles: SideTitles(showTitles: false)),
-                    leftTitles: AxisTitles(
-                      sideTitles: SideTitles(
-                        showTitles: true,
-                        reservedSize: 40,
-                        getTitlesWidget: (v, _) => Text(
-                          v.abs() >= 1000
-                              ? '${(v / 1000).toStringAsFixed(0)}k'
-                              : v.toStringAsFixed(0),
-                          style: const TextStyle(fontSize: 10),
-                        ),
-                      ),
-                    ),
-                    bottomTitles: AxisTitles(
-                      sideTitles: SideTitles(
-                        showTitles: true,
-                        interval: 1,
-                        getTitlesWidget: (v, _) {
-                          final i = v.toInt();
-                          if (i < 0 || i >= w.length) {
-                            return const SizedBox.shrink();
-                          }
-                          final label = w[i].month;
-                          // month 格式 "YYYY-MM"（月视图）或 "YYYY"（年视图），按长度安全截取
-                          final text =
-                              label.length > 5 ? label.substring(5) : label;
-                          return Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: Text(text,
-                                style: const TextStyle(fontSize: 10)),
-                          );
-                        },
-                      ),
-                    ),
-                  ),
-                  lineBarsData: [
-                    LineChartBarData(
-                      spots: spots,
-                      isCurved: true,
-                      barWidth: 2,
-                      color: theme.colorScheme.primary,
-                      dotData: const FlDotData(show: false),
-                      belowBarData: BarAreaData(
-                        show: true,
-                        color:
-                            theme.colorScheme.primary.withValues(alpha: 0.15),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _legendDot(Color c, String text) {
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      Container(
-          width: 10,
-          height: 10,
-          decoration: BoxDecoration(color: c, shape: BoxShape.circle)),
-      const SizedBox(width: 4),
-      Text(text, style: const TextStyle(fontSize: 12)),
-    ]);
   }
 
   // 投资年度汇算细则弹窗

@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 
 import '../models.dart';
 import '../services/api.dart';
+import '../services/bucket_store.dart';
 import '../services/local_ledger.dart';
 import '../widgets/date_range_sheet.dart';
 import '../theme.dart';
@@ -286,7 +287,13 @@ class _BookkeepingPageState extends State<BookkeepingPage> {
   Widget _scopeSelector() {
     // 只保留 个人/家庭 分段；「查看整个家庭/某成员」已并入筛选面板
     return SegmentedButton<String>(
-      style: const ButtonStyle(visualDensity: VisualDensity.compact),
+      showSelectedIcon: false,
+      style: const ButtonStyle(
+        visualDensity: VisualDensity.compact,
+        padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 12)),
+        textStyle: WidgetStatePropertyAll(
+            TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+      ),
       segments: const [
         ButtonSegment(value: 'family', label: Text('家庭')),
         ButtonSegment(value: 'personal', label: Text('个人')),
@@ -313,9 +320,10 @@ class _BookkeepingPageState extends State<BookkeepingPage> {
           border: Border(top: BorderSide(color: AppTheme.navBorder, width: 1)),
         ),
         child: Row(children: [
-          _navItem(TxType.income, Colors.green, Icons.south_west, '收入'),
-          _navItem(TxType.expense, Colors.redAccent, Icons.north_east, '支出'),
-          _navItem(TxType.transfer, Colors.indigo, Icons.savings, '存钱'),
+          // 与账单列表同一套语义色：收入红、支出绿、存钱蓝
+          _navItem(TxType.income, Design.gain, Icons.south_west, '收入'),
+          _navItem(TxType.expense, Design.loss, Icons.north_east, '支出'),
+          _navItem(TxType.transfer, Design.blue, Icons.savings, '存钱'),
         ]),
     );
   }
@@ -1405,6 +1413,12 @@ class _AddTxSheetState extends State<_AddTxSheet> {
   }
 
   Future<void> _loadMonthlyIncome() async {
+    // 先用本地桶余额快照同步渲染（上次任意一次 overview 成功就已落盘），
+    // 不必等这次请求回来；随后再用网络/缓存结果校正。
+    final snap = BucketStore.instance.balancesFor(widget.scope);
+    if (snap != null && snap.isNotEmpty && mounted) {
+      setState(() => _bucketBalances = snap);
+    }
     try {
       final r = await ApiClient.instance.overview(scope: widget.scope);
       if (!mounted) return;

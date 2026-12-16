@@ -83,9 +83,15 @@ class _FutureFinancePageState extends State<FutureFinancePage> {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: SegmentedButton<String>(
+                showSelectedIcon: false,
+                style: SegmentedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                  textStyle: const TextStyle(
+                      fontSize: 13, fontWeight: FontWeight.w600),
+                ),
                 segments: const [
                   ButtonSegment(value: 'family', label: Text('家庭')),
-                    ButtonSegment(value: 'personal', label: Text('个人'))
+                  ButtonSegment(value: 'personal', label: Text('个人')),
                 ],
                 selected: {_scope},
                 onSelectionChanged: (s) {

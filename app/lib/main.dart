@@ -23,6 +23,7 @@ import 'pages/splash_page.dart';
 import 'services/accounts.dart';
 import 'services/api.dart';
 import 'services/api_cache.dart';
+import 'services/bucket_store.dart';
 import 'services/local_ledger.dart';
 import 'services/widget_link.dart';
 import 'services/auth.dart';
@@ -108,6 +109,7 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
     // 本地快照先预加载进内存：后面所有数据读取都能同步命中，零等待
     await ApiCache.instance.preload();
     await LocalLedger.instance.preload();
+    await BucketStore.instance.preload();
     await _accounts.load();
     await _deviceAuth.init();
     await _auth.bootstrap();

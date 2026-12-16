@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config.dart';
 import 'api_cache.dart';
+import 'bucket_store.dart';
 import 'local_ledger.dart';
 import 'offline_queue.dart';
 import 'data_bus.dart';
@@ -221,6 +222,17 @@ class ApiClient {
           // 绝不整库清缓存 —— 本地快照要一直能用来秒开
           _cacheGen++;
           markDataChanged();
+        }
+        // /overview 成功 → 各桶余额落本地快照（记账表单的「来源 · 余额」靠它秒显）
+        if (resp.requestOptions.method == 'GET' &&
+            resp.requestOptions.path.endsWith('/overview') &&
+            d is Map &&
+            _codeOf(d) == 0 &&
+            d['data'] is Map) {
+          final sc = (resp.requestOptions.queryParameters['scope'] ?? 'personal')
+              .toString();
+          BucketStore.instance
+              .saveFromOverview(sc, Map<String, dynamic>.from(d['data'] as Map));
         }
         // /transactions 的响应合并进本地账本（按 id 取新）
         if (resp.requestOptions.method == 'GET' &&
