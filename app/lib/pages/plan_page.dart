@@ -76,7 +76,8 @@ class _PlanPageState extends State<PlanPage> {
       _emergencyTarget.text = (d['emergencyTarget'] ?? 100000).toString();
       _pensionTarget.text = (d['pensionTarget'] ?? 500000).toString();
       _survival.text = (d['monthlySurvivalCost'] ?? 0).toString();
-      _bigPurchase.text = (d['bigPurchaseRatio'] ?? 0.5).toString();
+      // 大件可占用储蓄比例按百分比输入（50 = 50% → 储蓄桶达价格 2 倍可买）
+      _bigPurchase.text = _pctText((d['bigPurchaseRatio'] as num? ?? 0.5).toDouble());
       // 输入按百分比（5 = 5%），存储仍为小数 0.05
       _annualRate.text = _pctText((d['investAnnualRate'] as num? ?? 0.05).toDouble());
       _currentAge.text = (d['currentAge'] ?? 30).toString();
@@ -124,7 +125,7 @@ class _PlanPageState extends State<PlanPage> {
       'emergencyTarget': double.tryParse(_emergencyTarget.text) ?? 0,
       'pensionTarget': double.tryParse(_pensionTarget.text) ?? 0,
       'monthlySurvivalCost': double.tryParse(_survival.text) ?? 0,
-      'bigPurchaseRatio': double.tryParse(_bigPurchase.text) ?? 0.5,
+      'bigPurchaseRatio': ((double.tryParse(_bigPurchase.text.trim()) ?? 50) / 100).clamp(0.0, 1.0),
       'investAnnualRate': ((double.tryParse(_annualRate.text.trim()) ?? 5) / 100).clamp(0.0, 1.0),
       'currentAge': int.tryParse(_currentAge.text) ?? 30,
       'lifeExpectancy': int.tryParse(_lifeExpectancy.text) ?? 80,
@@ -228,7 +229,7 @@ class _PlanPageState extends State<PlanPage> {
                   _field(_emergencyTarget, '应急备用金目标', suffix: '元', readOnly: _readOnly),
                   _field(_pensionTarget, '养老金目标', suffix: '元', readOnly: _readOnly),
                   _field(_survival, '每月最低生存成本', suffix: '元', readOnly: _readOnly),
-                  _field(_bigPurchase, '大件可占用储蓄比例', suffix: '0~1', readOnly: _readOnly),
+                  _field(_bigPurchase, '大件可占用储蓄比例', suffix: '%', readOnly: _readOnly),
                   _field(_annualRate, '投资规划年收益率', suffix: '%', readOnly: _readOnly),
                 ]),
                 const SizedBox(height: 16),

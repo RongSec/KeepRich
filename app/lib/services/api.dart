@@ -1032,17 +1032,9 @@ class ApiClient {
         r.data as Map<String, dynamic>, (d) => d as Map<String, dynamic>);
   }
 
-  Future<ApiResponse<Map<String, dynamic>>> mfaSetup() async {
-    final r = await _dio.post('/mfa/setup');
-    return ApiResponse.fromJson(
-        r.data as Map<String, dynamic>, (d) => d as Map<String, dynamic>);
-  }
 
-  Future<ApiResponse<Map<String, dynamic>>> mfaEnable(String code) async {
-    final r = await _dio.post('/mfa/enable', data: {'code': code});
-    return ApiResponse.fromJson(
-        r.data as Map<String, dynamic>, (d) => d as Map<String, dynamic>);
-  }
+
+
 
   Future<ApiResponse<List<InvestmentRecord>>> investmentList(
       {String scope = 'personal', int? year, int limit = 36}) async {
@@ -1147,11 +1139,7 @@ class ApiClient {
         r.data as Map<String, dynamic>, (d) => d as Map<String, dynamic>);
   }
 
-  Future<ApiResponse<Map<String, dynamic>>> adminResetMfa(int id) async {
-    final r = await _dio.post('/admin/users/$id/reset-mfa');
-    return ApiResponse.fromJson(
-        r.data as Map<String, dynamic>, (d) => d as Map<String, dynamic>);
-  }
+
 
   Future<ApiResponse<List<dynamic>>> adminListFamilies() async {
     final r = await _dio.get('/admin/families');

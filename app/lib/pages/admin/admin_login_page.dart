@@ -13,7 +13,6 @@ class AdminLoginPage extends StatefulWidget {
 class _AdminLoginPageState extends State<AdminLoginPage> {
   final _user = TextEditingController();
   final _pwd = TextEditingController();
-  final _mfa = TextEditingController();
   bool _busy = false;
   String? _err;
 
@@ -21,7 +20,6 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
   void dispose() {
     _user.dispose();
     _pwd.dispose();
-    _mfa.dispose();
     super.dispose();
   }
 
@@ -30,11 +28,9 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
       _busy = true;
       _err = null;
     });
-    final ok = await context.read<AuthState>().login(
-          _user.text.trim(),
-          _pwd.text,
-          mfaCode: _mfa.text.trim().isEmpty ? null : _mfa.text.trim(),
-        );
+    final ok = await context
+        .read<AuthState>()
+        .login(_user.text.trim(), _pwd.text);
     if (!mounted) return;
     if (ok) {
       final me = context.read<AuthState>().user;
@@ -45,7 +41,7 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
         context.read<AuthState>().logout();
       }
     } else {
-      setState(() => _err = '登录失败，请检查账号、密码或 MFA');
+      setState(() => _err = '登录失败，请检查账号或密码');
     }
     setState(() => _busy = false);
   }
@@ -88,11 +84,6 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
                           labelText: '密码',
                           prefixIcon: Icon(Icons.lock_outline))),
                   const SizedBox(height: 12),
-                  TextField(
-                      controller: _mfa,
-                      decoration: const InputDecoration(
-                          labelText: 'MFA 验证码（可选）',
-                          prefixIcon: Icon(Icons.security))),
                   if (_err != null) ...[
                     const SizedBox(height: 12),
                     Text(_err!,

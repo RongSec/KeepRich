@@ -214,7 +214,6 @@ func AdminResetPassword(c *gin.Context) {
 	utils.OK(c, gin.H{"ok": true})
 }
 
-// AdminResetMFA 重置用户 MFA
 func AdminResetMFA(c *gin.Context) {
 	id := c.Param("id")
 	var u models.User

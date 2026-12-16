@@ -64,8 +64,6 @@ type rule struct {
 var rules = []rule{
 	{"/api/auth/login", "", "auth.login"},
 	{"/api/auth/refresh", "", "auth.refresh"},
-	{"/api/mfa/enable", "", "mfa.enable"},
-	{"/api/mfa/disable", "", "mfa.disable"},
 	{"/api/family", "", "family.create"},
 	{"/api/family/join", "", "family.apply_join"},
 	{"/api/family/approve", "", "family.approve"},
@@ -83,7 +81,6 @@ var rules = []rule{
 	{"/api/profile", "", "profile.update"},
 	{"/api/errors", "", "client.report_error"},
 	{"/api/admin/users", "/reset-password", "admin.reset_password"},
-	{"/api/admin/users", "/reset-mfa", "admin.reset_mfa"},
 	{"/api/admin/users", "/toggle", "admin.toggle_user"},
 	{"/api/admin/users", "", "admin.create_user"},
 	{"/api/admin/families", "", "admin.delete_family"}, // /api/admin/families/:id

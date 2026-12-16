@@ -506,9 +506,8 @@ func CheckBigPurchase(c *gin.Context) {
 	database.DB.Where("scope = ? AND target_id = ? AND achieved = ?", scope, targetID, false).Order("priority ASC").Find(&plans)
 
 	ns := services.NewNotifyService(database.DB)
-	// 大件可占用阈值 = 可用现金 × 比例；可用现金 = 待支配 + 消费额度桶余额（两者都可支付大件）
-	availCash := ov.RemainingBudget + ov.ConsumptionBalance
-	limit := availCash * ratio
+	// 大件可购买阈值 = 储蓄桶余额 × 大件可占用比例（默认 0.5 → 储蓄桶达价格 2 倍）
+	limit := ov.SavingBalance * ratio
 	triggered := []string{}
 	now := time.Now().Unix()
 	for i := range plans {

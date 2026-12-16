@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:go_router/go_router.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 import 'package:provider/provider.dart';
 
 import '../models.dart';
@@ -20,73 +19,6 @@ class SecurityPage extends StatefulWidget {
 }
 
 class _SecurityPageState extends State<SecurityPage> {
-  bool _busy = false;
-  String? _otpAuth;
-  String? _secret;
-
-  Future<void> _enableMfa() async {
-    setState(() => _busy = true);
-    final r = await ApiClient.instance.mfaSetup();
-    if (r.ok && r.data != null) {
-      setState(() {
-        _otpAuth = r.data!['otpauth'] as String?;
-        _secret = r.data!['secret'] as String?;
-      });
-    }
-    setState(() => _busy = false);
-  }
-
-  Future<void> _confirmMfa() async {
-    final code = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('输入验证码'),
-        content: TextField(
-            controller: code,
-            decoration: const InputDecoration(labelText: '6 位验证码')),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('取消')),
-          FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('启用')),
-        ],
-      ),
-    );
-    if (ok != true) {
-      disposeDialogController(code);
-      return;
-    }
-    final codeText = code.text.trim();
-    disposeDialogController(code);
-    final r = await ApiClient.instance.mfaEnable(codeText);
-    if (r.ok && mounted) {
-      setState(() {
-        _otpAuth = null;
-        _secret = null;
-      });
-      final u = context.read<AuthState>().user;
-      if (u != null) {
-        context.read<AuthState>().setUser(UserProfile(
-              id: u.id,
-              username: u.username,
-              nickname: u.nickname,
-              avatar: u.avatar,
-              email: u.email,
-              phone: u.phone,
-              role: u.role,
-              mfaEnabled: true,
-            ));
-      }
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('MFA 已启用')));
-      }
-    }
-  }
-
   Future<void> _changePassword() async {
     final old = TextEditingController();
     final nw = TextEditingController();
@@ -284,7 +216,6 @@ class _SecurityPageState extends State<SecurityPage> {
 
   @override
   Widget build(BuildContext context) {
-    final mfaEnabled = context.watch<AuthState>().user?.mfaEnabled ?? false;
     return Scaffold(
       appBar: AppBar(title: const Text('账号与安全')),
       body: ListView(
@@ -303,34 +234,6 @@ class _SecurityPageState extends State<SecurityPage> {
             onTap: _changePassword,
           ),
           const Divider(),
-          ListTile(
-            leading: const Icon(Icons.security),
-            title: Text(mfaEnabled ? '已启用 MFA' : '启用 MFA 多因子认证'),
-            subtitle: Text(
-                mfaEnabled ? '登录与敏感操作需输入一次性验证码' : '使用 Authenticator 等 App 扫码'),
-            trailing: mfaEnabled
-                ? const Icon(Icons.check_circle, color: Colors.green)
-                : FilledButton(
-                    onPressed: _busy ? null : _enableMfa,
-                    child: const Text('设置')),
-          ),
-          if (_otpAuth != null) ...[
-            const Divider(),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                children: [
-                  QrImageView(data: _otpAuth!, size: 200),
-                  const SizedBox(height: 12),
-                  SelectableText('密钥：$_secret',
-                      style: const TextStyle(fontFamily: 'monospace')),
-                  const SizedBox(height: 12),
-                  FilledButton(
-                      onPressed: _confirmMfa, child: const Text('下一步：输入验证码')),
-                ],
-              ),
-            ),
-          ],
         ],
       ),
     );

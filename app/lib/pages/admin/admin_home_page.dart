@@ -156,29 +156,6 @@ class _AdminUsersPageState extends State<AdminUsersPage> {
         .showSnackBar(SnackBar(content: Text(r.ok ? '已重置' : r.message)));
   }
 
-  Future<void> _resetMfa(int id, String username) async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: Text('重置 $username 的 MFA？'),
-        content: const Text('用户将需要重新绑定 MFA 才能登录'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('取消')),
-          FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('确认')),
-        ],
-      ),
-    );
-    if (confirm != true) return;
-    final r = await ApiClient.instance.adminResetMfa(id);
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(r.ok ? '已重置' : r.message)));
-  }
-
   @override
   Widget build(BuildContext context) {
     if (_loading) return const Center(child: CircularProgressIndicator());
@@ -196,20 +173,18 @@ class _AdminUsersPageState extends State<AdminUsersPage> {
                     Text(((u['nickname'] as String? ?? 'U').characters.first))),
             title: Text('${u['nickname'] ?? ''} (${u['username']})'),
             subtitle: Text(
-                '${u['role']} · MFA ${u['mfaEnabled'] == true ? '已开启' : '未开启'}'),
+                '${u['role']}'),
             trailing: PopupMenuButton<String>(
               onSelected: (v) {
                 if (v == 'toggle') _toggle(u['id'] as int, disabled);
                 if (v == 'reset_pwd') {
                   _resetPassword(u['id'] as int, u['username']);
                 }
-                if (v == 'reset_mfa') _resetMfa(u['id'] as int, u['username']);
               },
               itemBuilder: (_) => [
                 PopupMenuItem(
                     value: 'toggle', child: Text(disabled ? '启用' : '停用')),
                 const PopupMenuItem(value: 'reset_pwd', child: Text('重置密码')),
-                const PopupMenuItem(value: 'reset_mfa', child: Text('重置 MFA')),
               ],
             ),
           );

@@ -216,7 +216,7 @@ class _SettingsPageState extends State<SettingsPage> {
             _Tile(
               icon: Icons.security_outlined,
               title: '账号安全',
-              subtitle: '修改密码、MFA 多因子认证',
+              subtitle: '修改密码、编辑资料等',
               onTap: () => context.push('/security'),
             ),
             Consumer<DeviceAuthService>(
@@ -1046,8 +1046,11 @@ class _UserManagementPageState extends State<UserManagementPage> {
                       // 昵称优先 / 重名补用户名；存量超长昵称单行省略，不截断。
                       final label = _labelOf(m) + (isMe ? '（我）' : '');
                       return ListTile(
-                        leading: CircleAvatar(
-                          child: Text(avatarInitial(m.nickname, m.username)),
+                        leading: AccountAvatar(
+                          avatar: m.avatar,
+                          nickname: m.nickname,
+                          username: m.username,
+                          size: 40,
                         ),
                         title: Text(label,
                             maxLines: 1, overflow: TextOverflow.ellipsis),

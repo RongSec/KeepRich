@@ -51,9 +51,6 @@ func Register(r *gin.Engine) {
 			auth.GET("/auth/devices", handlers.ListDevices)
 			auth.POST("/auth/devices/revoke-others", handlers.RevokeOthers)
 			auth.POST("/auth/devices/:id/revoke", handlers.RevokeDevice)
-			auth.POST("/mfa/setup", handlers.MFASetup)
-			auth.POST("/mfa/enable", handlers.MFAEnable)
-			auth.POST("/mfa/disable", handlers.MFADisable)
 
 			auth.GET("/overview", handlers.Overview)
 			auth.GET("/overview/chart", handlers.OverviewChart)
@@ -138,7 +135,6 @@ func Register(r *gin.Engine) {
 			admin.GET("/users", handlers.ListUsers)
 			admin.POST("/users/:id/toggle", handlers.ToggleUserStatus)
 			admin.POST("/users/:id/reset-password", handlers.AdminResetPassword)
-			admin.POST("/users/:id/reset-mfa", handlers.AdminResetMFA)
 			admin.DELETE("/users/:id", handlers.DeleteUser)
 			admin.GET("/families", handlers.AdminListFamiliesWithStats)
 			admin.GET("/families/:id/stats", handlers.AdminFamilyStats)

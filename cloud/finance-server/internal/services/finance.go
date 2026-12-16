@@ -362,8 +362,9 @@ func (s *FinanceService) GetOverview(scope string, uid uint64, familyID *uint64)
 	// 根因见 ConsumptionLedger：消费额度按月扣减，而当月工资尚未入账时
 	// 扣减额为 0，此期间的存钱不受额度约束，等工资到账后额度补扣 → 现金池转负。
 
-	// 大件前 5 + 预估月数（可用现金 = 待支配 + 消费额度桶余额，两者都可支付大件）
-	top, _ := s.topPurchaseProjections(scope, uid, familyID, utils.Round2(remaining+ledger.Balance), plan)
+	// 大件前 5 + 预估月数（口径：储蓄桶余额 × 大件可占用比例 ≥ 价格 即「可购买」；
+	// 默认比例 0.5 → 储蓄桶余额达到价格 2 倍即可买；月数按每月储蓄桶平均增幅估算）
+	top, _ := s.topPurchaseProjections(scope, uid, familyID, saving, plan)
 
 	// 家庭总财富：现金池 + 投资桶 + 公积金 + 未来利益折现 - 待还款
 	// 现金池 = 累计收入 - 累计日常消费（其余 4 桶已转入对应桶余额，不扣减现金）
@@ -478,8 +479,9 @@ func (s *FinanceService) GetOverview(scope string, uid uint64, familyID *uint64)
 	}, nil
 }
 
-// topPurchaseProjections 取前 5 条，按 (priority asc, price desc) 排序，
-// 预估月数 = (price - 可用现金) / (月收入 * 大件可占比)
+// topPurchaseProjections 取前 5 条，按 (priority asc, price desc) 排序。
+// 可购买：储蓄桶余额 × 大件可占用比例 ≥ 价格（默认比例 0.5 → 储蓄桶余额达价格 2 倍）。
+// 剩余月数 = (价格/比例 − 储蓄桶余额) / 每月储蓄桶平均增幅。
 func (s *FinanceService) topPurchaseProjections(scope string, uid uint64, familyID *uint64, cash float64, plan *models.FinancialPlan) ([]PurchaseProjection, error) {
 	var list []models.PurchasePlan
 	q := s.DB.Where("achieved = ?", false)
@@ -501,40 +503,98 @@ func (s *FinanceService) topPurchaseProjections(scope string, uid uint64, family
 		return nil, err
 	}
 	out := make([]PurchaseProjection, 0, len(list))
+	ratio := plan.BigPurchaseRatio
+	if ratio <= 0 || ratio > 1 {
+		ratio = 0.5 // 默认：储蓄桶余额达到价格 2 倍即可购买
+	}
+	// 每月储蓄桶平均增幅（近 12 个月净流入 / 有记账的月数）
+	monthlyAdd := s.avgMonthlySavingGrowth(scope, uid, familyID)
 	for _, p := range list {
 		pp := PurchaseProjection{ID: p.ID, Name: p.Name, Price: p.Price, Priority: p.Priority}
-		if p.Price <= cash {
+		// 可购买：储蓄桶余额 × 大件可占用比例 ≥ 价格（默认 0.5 → 需达到价格 2 倍）
+		if cash*ratio >= p.Price {
 			pp.Achievable = true
 			pp.EstimatedMonths = 0
+		} else if monthlyAdd <= 0 {
+			pp.EstimatedMonths = -1 // 没有储蓄增长，无法估算
 		} else {
-			// 用近 12 个月工资收入推月均（仅工资，不含公积金、过往存款等）
-			// 月均 = 近 12 月工资合计 / 有工资的月数（与 overview 的 avgMonthlyIncome 同口径）。
-			// 之前直接 /12：只记了 2 个月工资的人月均被缩成实际的 1/6，大件月数被放大。
-			yearAgo := time.Now().AddDate(-1, 0, 0).Unix()
-			var annual float64
-			_ = s.sumScopeAfter(scope, uid, familyID, models.TxTypeIncome, models.IncomeSalary, yearAgo, &annual)
-			mq := s.DB.Model(&models.Transaction{}).
-				Where("type = ? AND category = ? AND occurred_at >= ?",
-					models.TxTypeIncome, models.IncomeSalary, yearAgo)
-			mq = s.applyScopeQuery(mq, scope, uid, familyID)
-			activeMonths := CountDistinctMonths(mq)
-			if activeMonths < 1 {
-				activeMonths = 1
+			need := p.Price/ratio - cash // 还差多少储蓄桶余额
+			m := need / monthlyAdd
+			months := int(m)
+			if float64(months) < m {
+				months++ // 向上取整
 			}
-			monthly := annual / float64(activeMonths)
-			avail := monthly * plan.BigPurchaseRatio
-			if avail <= 0 {
-				pp.EstimatedMonths = -1
-			} else {
-				pp.EstimatedMonths = int((p.Price - cash) / avail)
-				if pp.EstimatedMonths < 1 {
-					pp.EstimatedMonths = 1
-				}
+			if months < 1 {
+				months = 1
 			}
+			pp.EstimatedMonths = months
 		}
 		out = append(out, pp)
 	}
 	return out, nil
+}
+
+// avgMonthlySavingGrowth 每月储蓄桶平均增幅：
+// 近 12 个月净流入储蓄桶（转入储蓄 − 储蓄来源支出 − 储蓄桶转出）÷ 有记账的月数（1~12）。
+// 没有储蓄动作时返回 0（调用方据此判为无法估算）。
+func (s *FinanceService) avgMonthlySavingGrowth(scope string, uid uint64, familyID *uint64) float64 {
+	yearAgo := time.Now().AddDate(-1, 0, 0).Unix()
+
+	var in float64
+	qi := s.DB.Model(&models.Transaction{}).
+		Where("type = ? AND category = ? AND occurred_at >= ?",
+			models.TxTypeTransfer, models.TransferToSaving, yearAgo)
+	qi = s.applyScopeQuery(qi, scope, uid, familyID)
+	qi.Select("COALESCE(SUM(amount),0)").Scan(&in)
+
+	var exp float64
+	qe := s.DB.Model(&models.Transaction{}).
+		Where("type = ? AND source_bucket = ? AND (source_details IS NULL OR source_details = '') AND occurred_at >= ?",
+			models.TxTypeExpense, "saving", yearAgo)
+	qe = s.applyScopeQuery(qe, scope, uid, familyID)
+	qe.Select("COALESCE(SUM(amount),0)").Scan(&exp)
+	// 多来源支出里来自储蓄桶的部分
+	var multiExp []models.Transaction
+	qm := s.DB.Model(&models.Transaction{}).
+		Where("type = ? AND source_details IS NOT NULL AND source_details != '' AND occurred_at >= ?",
+			models.TxTypeExpense, yearAgo)
+	qm = s.applyScopeQuery(qm, scope, uid, familyID)
+	qm.Select("source_details").Find(&multiExp)
+	for _, t := range multiExp {
+		var details []struct {
+			Bucket string  `json:"bucket"`
+			Amount float64 `json:"amount"`
+		}
+		if json.Unmarshal([]byte(t.SourceDetails), &details) == nil {
+			for _, d := range details {
+				if d.Bucket == "saving" {
+					exp += d.Amount
+				}
+			}
+		}
+	}
+
+	var out float64
+	qo := s.DB.Model(&models.Transaction{}).
+		Where("type = ? AND source_bucket = ? AND (source_details IS NULL OR source_details = '') AND occurred_at >= ?",
+			models.TxTypeTransfer, "saving", yearAgo)
+	qo = s.applyScopeQuery(qo, scope, uid, familyID)
+	qo.Select("COALESCE(SUM(amount),0)").Scan(&out)
+
+	net := in - exp - out
+	if net <= 0 {
+		return 0
+	}
+	mq := s.DB.Model(&models.Transaction{}).Where("occurred_at >= ?", yearAgo)
+	mq = s.applyScopeQuery(mq, scope, uid, familyID)
+	months := CountDistinctMonths(mq)
+	if months < 1 {
+		months = 1
+	}
+	if months > 12 {
+		months = 12
+	}
+	return net / float64(months)
 }
 
 // ChartData 用于前端总览图表

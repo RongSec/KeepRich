@@ -38,7 +38,6 @@ class _LoginPageState extends State<LoginPage>
     with SingleTickerProviderStateMixin {
   final _user = TextEditingController();
   final _pwd = TextEditingController();
-  final _mfa = TextEditingController();
   final _userFocus = FocusNode();
   final _pwdFocus = FocusNode();
 
@@ -54,7 +53,6 @@ class _LoginPageState extends State<LoginPage>
   bool _idleExpired = false;
   bool _forcePassword = false;
   bool _formFromCard = false;
-  int _loginFails = 0; // 密码登录连续失败次数：≥3 时显示 MFA 输入框
 
   @override
   void initState() {
@@ -71,7 +69,6 @@ class _LoginPageState extends State<LoginPage>
     _anim.dispose();
     _user.dispose();
     _pwd.dispose();
-    _mfa.dispose();
     _userFocus.dispose();
     _pwdFocus.dispose();
     super.dispose();
@@ -312,22 +309,16 @@ class _LoginPageState extends State<LoginPage>
     try {
       final auth = context.read<AuthState>();
       final ok = await auth
-          .login(
-            username,
-            password,
-            mfaCode: _mfa.text.trim().isEmpty ? null : _mfa.text.trim(),
-          )
+          .login(username, password)
           .timeout(const Duration(seconds: 15));
       if (!mounted) return;
       if (ok) {
-        _loginFails = 0;
         context.go('/overview');
         return;
       }
       setState(() {
         _err = auth.lastLoginError ?? '用户名或密码错误';
         _busy = false;
-        _loginFails++;
       });
     } on TimeoutException {
       if (!mounted) return;
@@ -340,7 +331,6 @@ class _LoginPageState extends State<LoginPage>
       setState(() {
         _err = friendlyLoginError(e);
         _busy = false;
-        _loginFails++;
       });
     }
   }
@@ -590,16 +580,6 @@ class _LoginPageState extends State<LoginPage>
             ),
           ),
         ),
-        if (_loginFails >= 3) ...[
-          const SizedBox(height: 12),
-          TextField(
-            controller: _mfa,
-            decoration: const InputDecoration(
-              labelText: 'MFA 验证码',
-              prefixIcon: Icon(Icons.shield_outlined),
-            ),
-          ),
-        ],
         if (_err != null) ...[
           const SizedBox(height: 12),
           _ErrorBox(text: _err!),

@@ -155,10 +155,6 @@ func Login(c *gin.Context) {
 		return
 	}
 	clearLoginFail(failKey)
-	if u.MFAEnabled && !utils.VerifyMFACode(u.MFASecret, req.MFACode) {
-		utils.Fail(c, http.StatusUnauthorized, utils.CodeUnauthorized, "MFA 校验失败")
-		return
-	}
 
 	dev := deviceOf(req.DeviceID, req.DeviceName, req.Platform)
 	bundle, err := auth.Sessions().Issue(&u, dev, c.ClientIP(), c.Request.UserAgent(), true)
