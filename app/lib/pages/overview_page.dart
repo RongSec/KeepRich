@@ -583,7 +583,8 @@ class _OverviewPageState extends State<OverviewPage>
       return;
     }
     final d = r.data!;
-    final lastYear = d['lastYear'] ?? 0;
+    final year = (d['year'] as num?)?.toInt() ??
+        ((d['lastYear'] as num?)?.toInt() ?? DateTime.now().year);
     final targetRate = (d['targetRate'] as num? ?? 0).toDouble();
     final actualRate = (d['actualRate'] as num? ?? 0).toDouble();
     final totalPrincipal = (d['totalPrincipal'] as num? ?? 0).toDouble();
@@ -591,28 +592,39 @@ class _OverviewPageState extends State<OverviewPage>
     final expectedProfit = (d['expectedProfit'] as num? ?? 0).toDouble();
     final deficit = (d['deficit'] as num? ?? 0).toDouble();
     final monthlyDeduction = (d['monthlyDeduction'] as num? ?? 0).toDouble();
-    final beat = actualRate >= targetRate;
+    // 今年有没有投资记录：没有本金也没有收益时不能判「达标」
+    final hasRecords = (d['hasRecords'] as bool?) ??
+        (totalPrincipal > 0 || totalProfit.abs() > 0.005);
+    final beat = hasRecords && actualRate >= targetRate;
+    final heroColor = !hasRecords
+        ? Design.secondaryText(context)
+        : (beat ? Design.gain : Design.loss);
 
     showDetailDialog(
       context,
-      title: '$lastYear年投资汇算',
+      title: '$year年投资汇算',
       icon: Icons.trending_up,
       children: [
         DetailHero(
           label: '实际年化 · 目标 ${(targetRate * 100).toStringAsFixed(2)}%',
-          value: '${(actualRate * 100).toStringAsFixed(2)}%',
-          color: beat ? Design.gain : Design.loss,
+          value: hasRecords
+              ? '${(actualRate * 100).toStringAsFixed(2)}%'
+              : '—',
+          color: heroColor,
         ),
         const DetailSectionTitle('收益'),
         DetailRow('投入本金', f.format(totalPrincipal)),
         DetailRow('实际收益', f.format(totalProfit),
             color: totalProfit >= 0 ? Design.gain : Design.loss),
         DetailRow('预期收益', f.format(expectedProfit)),
-        if (deficit > 0) ...[
+        if (!hasRecords) ...[
+          const SizedBox(height: 10),
+          const DetailNote('今年还没有投资记录，暂无实际年化；转入投资桶的金额会作为本金参与汇算。'),
+        ] else if (deficit > 0) ...[
           DetailRow('缺失收益', f.format(deficit), color: Design.loss),
           const SizedBox(height: 10),
           DetailNote(
-              '补差方案：${lastYear + 1}年每月从消费桶扣除 ${f.format(monthlyDeduction)} 元，自动转入投资桶'),
+              '补差方案：${year + 1}年每月从消费桶扣除 ${f.format(monthlyDeduction)} 元，自动转入投资桶'),
         ] else ...[
           const SizedBox(height: 10),
           const DetailNote('收益达标，无需补差'),
@@ -670,14 +682,11 @@ class _OverviewPageState extends State<OverviewPage>
           value: f.format(ov.remainingBudget),
           color: ov.remainingBudget >= 0 ? Design.wealth(context) : Design.gain,
         ),
-        const DetailSectionTitle('进入待支配（累计）'),
-        DetailRow('工资 / 意外收入 / 投资收益 / 过往存款',
-            '+ ${f.format(ov.cashPoolIncome)}',
+        DetailRow('总现金收入', '+ ${f.format(ov.cashPoolIncome)}',
             color: Design.gain),
-        const DetailSectionTitle('已分配与已支出（累计）'),
-        DetailRow('分配进桶（储蓄 / 投资 / 应急 / 养老）',
-            '- ${f.format(ov.cashPoolTransfer)}'),
-        DetailRow('实际支出（含消费额度桶里花的）', '- ${f.format(ov.cashPoolExpense)}'),
+        const DetailSectionTitle('已分配'),
+        DetailRow('存钱', '- ${f.format(ov.cashPoolTransfer)}'),
+        DetailRow('支出', '- ${f.format(ov.cashPoolExpense)}'),
         const SizedBox(height: 12),
         const DetailNote('分配进桶后的钱属于桶；花桶里的钱不会再扣减待支配。公积金有独立账户，不计入待支配。'),
       ],

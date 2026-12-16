@@ -405,16 +405,17 @@ func InvestmentSettlement(c *gin.Context) {
 	}
 
 	now := time.Now()
-	lastYear := now.Year() - 1
+	// 年投资汇算 = 本年度（此前取 now.Year()-1 导致显示「2025年投资汇算」且数据为空）
+	year := now.Year()
 
-	// 获取上一年度所有投资记录
+	// 获取本年度所有投资记录
 	var records []models.InvestmentRecord
-	database.DB.Where("scope = ? AND target_id = ? AND year = ?", scope, targetID, lastYear).
+	database.DB.Where("scope = ? AND target_id = ? AND year = ?", scope, targetID, year).
 		Order("month ASC").Find(&records)
 
-	// 计算上一年度投资本金总额（从交易记录中统计转入投资桶的金额）
-	yearStart := time.Date(lastYear, 1, 1, 0, 0, 0, 0, time.Local).Unix()
-	yearEnd := time.Date(lastYear+1, 1, 1, 0, 0, 0, 0, time.Local).Unix()
+	// 本年度投资本金总额（从交易记录中统计转入投资桶的金额）
+	yearStart := time.Date(year, 1, 1, 0, 0, 0, 0, time.Local).Unix()
+	yearEnd := time.Date(year+1, 1, 1, 0, 0, 0, 0, time.Local).Unix()
 
 	var totalPrincipal float64
 	q := database.DB.Model(&models.Transaction{}).
@@ -456,7 +457,8 @@ func InvestmentSettlement(c *gin.Context) {
 		Count(&currentYearRecords)
 
 	utils.OK(c, gin.H{
-		"lastYear":           lastYear,
+		"year":               year,
+		"hasRecords":         totalPrincipal > 0 || len(records) > 0,
 		"targetRate":         targetRate,
 		"actualRate":         actualRate,
 		"totalPrincipal":     totalPrincipal,

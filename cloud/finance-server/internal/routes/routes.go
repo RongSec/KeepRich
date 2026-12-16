@@ -82,7 +82,6 @@ func Register(r *gin.Engine) {
 			auth.GET("/family/requests", handlers.ListJoinRequests)
 			auth.POST("/family/approve", handlers.ApproveJoin)
 			auth.POST("/family/transfer", handlers.TransferAdmin)
-			auth.POST("/family/bind-forever", handlers.BindForever)
 			auth.POST("/family/sync", handlers.SyncPersonalData)
 			auth.POST("/family/delete", handlers.RequestDeleteFamily)
 			auth.POST("/family/delete/vote", handlers.VoteDeleteFamily)

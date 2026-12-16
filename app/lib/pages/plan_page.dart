@@ -58,6 +58,12 @@ class _PlanPageState extends State<PlanPage> {
     super.dispose();
   }
 
+  /// 0.05 → "5"（去掉多余小数零）
+  static String _pctText(double v) {
+    final s = (v * 100).toStringAsFixed(2);
+    return s.replaceFirst(RegExp(r'\.?0+$'), '');
+  }
+
   Future<void> _load() async {
     setState(() => _loading = true);
     // 不再让用户选口径：有家庭就用家庭规划，没家庭用自己的个人规划
@@ -71,7 +77,8 @@ class _PlanPageState extends State<PlanPage> {
       _pensionTarget.text = (d['pensionTarget'] ?? 500000).toString();
       _survival.text = (d['monthlySurvivalCost'] ?? 0).toString();
       _bigPurchase.text = (d['bigPurchaseRatio'] ?? 0.5).toString();
-      _annualRate.text = (d['investAnnualRate'] ?? 0.05).toString();
+      // 输入按百分比（5 = 5%），存储仍为小数 0.05
+      _annualRate.text = _pctText((d['investAnnualRate'] as num? ?? 0.05).toDouble());
       _currentAge.text = (d['currentAge'] ?? 30).toString();
       _lifeExpectancy.text = (d['lifeExpectancy'] ?? 80).toString();
       _loan.text = (d['loanRatio'] ?? 0.4).toString();
@@ -118,7 +125,7 @@ class _PlanPageState extends State<PlanPage> {
       'pensionTarget': double.tryParse(_pensionTarget.text) ?? 0,
       'monthlySurvivalCost': double.tryParse(_survival.text) ?? 0,
       'bigPurchaseRatio': double.tryParse(_bigPurchase.text) ?? 0.5,
-      'investAnnualRate': double.tryParse(_annualRate.text) ?? 0.05,
+      'investAnnualRate': ((double.tryParse(_annualRate.text.trim()) ?? 5) / 100).clamp(0.0, 1.0),
       'currentAge': int.tryParse(_currentAge.text) ?? 30,
       'lifeExpectancy': int.tryParse(_lifeExpectancy.text) ?? 80,
       'loanRatio': double.tryParse(_loan.text) ?? 0,
@@ -222,7 +229,7 @@ class _PlanPageState extends State<PlanPage> {
                   _field(_pensionTarget, '养老金目标', suffix: '元', readOnly: _readOnly),
                   _field(_survival, '每月最低生存成本', suffix: '元', readOnly: _readOnly),
                   _field(_bigPurchase, '大件可占用储蓄比例', suffix: '0~1', readOnly: _readOnly),
-                  _field(_annualRate, '投资规划年收益率', suffix: '0~1', readOnly: _readOnly),
+                  _field(_annualRate, '投资规划年收益率', suffix: '%', readOnly: _readOnly),
                 ]),
                 const SizedBox(height: 16),
                 _section('寿命规划', [

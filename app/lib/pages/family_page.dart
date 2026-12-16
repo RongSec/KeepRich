@@ -160,75 +160,6 @@ class _FamilyManagePageState extends State<FamilyManagePage> {
     if (r.ok) _load();
   }
 
-  Future<void> _bindForever() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('终身绑定'),
-        content: const Text('开启后家庭将永久绑定：无法解散家庭，也无法恢复为个人空间。确定吗？'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('取消')),
-          FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('确定')),
-        ],
-      ),
-    );
-    if (ok != true) return;
-    final r = await ApiClient.instance.bindForever();
-    if (r.ok && mounted) {
-      await showDialog(
-        context: context,
-        builder: (_) => Dialog(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 360),
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // 恭喜图位（占位图）
-                  Container(
-                    width: 120,
-                    height: 120,
-                    decoration: BoxDecoration(
-                      color: Design.wealth(context).withValues(alpha: 0.14),
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                          color: Design.wealth(context).withValues(alpha: 0.4),
-                          width: 1),
-                    ),
-                    child: const Center(
-                      child: Text('🎉', style: TextStyle(fontSize: 52)),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text('恭喜', style: Theme.of(context).textTheme.headlineSmall),
-                  const SizedBox(height: 8),
-                  const Text(
-                    '已成功终身绑定该家庭。',
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 16),
-                  FilledButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('好的'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-      _load();
-    } else if (mounted && !r.ok) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(r.message)));
-    }
-  }
-
   Future<void> _deleteFamily() async {
     final reason = TextEditingController();
     final ok = await showDialog<bool>(
@@ -353,7 +284,6 @@ class _FamilyManagePageState extends State<FamilyManagePage> {
     final member = _family!['member'] as Map<String, dynamic>?;
     if (fam == null) return _empty();
     final isAdmin = (member?['isAdmin'] as bool? ?? false) == true;
-    final bound = fam['bound'] as bool? ?? false;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -367,12 +297,6 @@ class _FamilyManagePageState extends State<FamilyManagePage> {
                   children: [
                     Text(fam['name'] as String? ?? '-',
                         style: Theme.of(context).textTheme.titleLarge),
-                    const Spacer(),
-                    if (bound)
-                      Chip(
-                          label: const Text('终身绑定'),
-                          backgroundColor:
-                              Theme.of(context).colorScheme.tertiaryContainer),
                   ],
                 ),
                 const SizedBox(height: 8),
@@ -427,14 +351,8 @@ class _FamilyManagePageState extends State<FamilyManagePage> {
         ),
         const SizedBox(height: 8),
         if (isAdmin) ...[
-          FilledButton.icon(
-            onPressed: bound ? null : _bindForever,
-            icon: const Icon(Icons.lock),
-            label: Text(bound ? '已终身绑定' : '终身绑定'),
-          ),
-          const SizedBox(height: 8),
           OutlinedButton.icon(
-            onPressed: bound ? null : _deleteFamily,
+            onPressed: _deleteFamily,
             icon: const Icon(Icons.delete_forever, color: Design.gain),
             label: const Text('发起解散家庭投票', style: TextStyle(color: Design.gain)),
           ),

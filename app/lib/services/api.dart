@@ -967,11 +967,7 @@ class ApiClient {
         r.data as Map<String, dynamic>, (d) => d as Map<String, dynamic>);
   }
 
-  Future<ApiResponse<Map<String, dynamic>>> bindForever() async {
-    final r = await _dio.post('/family/bind-forever');
-    return ApiResponse.fromJson(
-        r.data as Map<String, dynamic>, (d) => d as Map<String, dynamic>);
-  }
+
 
   Future<ApiResponse<Map<String, dynamic>>> syncPersonalData() async {
     final r = await _dio.post('/family/sync');

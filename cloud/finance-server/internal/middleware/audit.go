@@ -70,7 +70,6 @@ var rules = []rule{
 	{"/api/family/join", "", "family.apply_join"},
 	{"/api/family/approve", "", "family.approve"},
 	{"/api/family/transfer", "", "family.transfer_admin"},
-	{"/api/family/bind-forever", "", "family.bind_forever"},
 	{"/api/family/delete/", "", "family.cancel_delete"}, // /api/family/delete/:id/cancel
 	{"/api/family/delete", "", "family.request_delete"},
 	{"/api/transactions", "", "tx.create"},
