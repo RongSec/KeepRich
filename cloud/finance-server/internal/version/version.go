@@ -6,4 +6,4 @@
 package version
 
 // App 后端版本号（语义化版本，不含 build number）
-const App = "0.4.0"
+const App = "1.1.0"
