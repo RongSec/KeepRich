@@ -229,7 +229,7 @@ class AppTheme {
         style: OutlinedButton.styleFrom(
           foregroundColor: accentTxt,
           minimumSize: const Size(44, hitTarget),
-          side: BorderSide(color: separator),
+          side: BorderSide(color: inputBorder),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(radiusControl)),
         ),

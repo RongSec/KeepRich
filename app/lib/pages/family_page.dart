@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../services/api.dart';
 import '../utils/dialog_dispose.dart';
+import '../design.dart';
 import '../theme.dart';
 import '../services/data_bus.dart';
 
@@ -164,7 +165,7 @@ class _FamilyManagePageState extends State<FamilyManagePage> {
       context: context,
       builder: (_) => AlertDialog(
         title: const Text('终身绑定'),
-        content: const Text('开启后无法恢复个人数据，删除家庭将清除所有内容。确定吗？'),
+        content: const Text('开启后家庭将永久绑定：无法解散家庭，也无法恢复为个人空间。确定吗？'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -190,21 +191,17 @@ class _FamilyManagePageState extends State<FamilyManagePage> {
                 children: [
                   // 恭喜图位（占位图）
                   Container(
-                    width: 160,
-                    height: 160,
+                    width: 120,
+                    height: 120,
                     decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [
-                          Colors.amber.shade300,
-                          Colors.deepOrange.shade400
-                        ],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                      borderRadius: BorderRadius.circular(80),
+                      color: Design.wealth(context).withValues(alpha: 0.14),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                          color: Design.wealth(context).withValues(alpha: 0.4),
+                          width: 1),
                     ),
                     child: const Center(
-                      child: Text('🎉', style: TextStyle(fontSize: 96)),
+                      child: Text('🎉', style: TextStyle(fontSize: 52)),
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -409,11 +406,11 @@ class _FamilyManagePageState extends State<FamilyManagePage> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       IconButton(
-                          icon: const Icon(Icons.check, color: Colors.green),
+                          icon: const Icon(Icons.check, color: Design.loss),
                           onPressed: () =>
                               _approve((r['id'] as num).toInt(), true)),
                       IconButton(
-                          icon: const Icon(Icons.close, color: Colors.red),
+                          icon: const Icon(Icons.close, color: Design.gain),
                           onPressed: () =>
                               _approve((r['id'] as num).toInt(), false)),
                     ],
@@ -438,27 +435,31 @@ class _FamilyManagePageState extends State<FamilyManagePage> {
           const SizedBox(height: 8),
           OutlinedButton.icon(
             onPressed: bound ? null : _deleteFamily,
-            icon: const Icon(Icons.delete_forever, color: Colors.red),
-            label: const Text('发起解散家庭投票', style: TextStyle(color: Colors.red)),
+            icon: const Icon(Icons.delete_forever, color: Design.gain),
+            label: const Text('发起解散家庭投票', style: TextStyle(color: Design.gain)),
           ),
         ],
         // 删除投票状态
         if (_deleteVote != null) ...[
           const SizedBox(height: 16),
           Card(
-            color: Colors.red.shade50,
+            color: Design.gain.withValues(alpha: 0.10),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(color: Design.gain.withValues(alpha: 0.4), width: 0.8),
+            ),
             child: Padding(
               padding: const EdgeInsets.all(12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(children: [
-                    const Icon(Icons.how_to_vote, color: Colors.red, size: 20),
+                    const Icon(Icons.how_to_vote, color: Design.gain, size: 20),
                     const SizedBox(width: 8),
                     Text('解散家庭投票进行中',
                         style: TextStyle(
                             fontWeight: FontWeight.w600,
-                            color: Colors.red.shade700)),
+                            color: Design.gain)),
                   ]),
                   const SizedBox(height: 8),
                   Text(
@@ -481,7 +482,7 @@ class _FamilyManagePageState extends State<FamilyManagePage> {
                           icon: const Icon(Icons.check),
                           label: const Text('同意解散'),
                           style: FilledButton.styleFrom(
-                              backgroundColor: Colors.red),
+                              backgroundColor: Theme.of(context).colorScheme.error),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -500,8 +501,8 @@ class _FamilyManagePageState extends State<FamilyManagePage> {
                         '你已投票：${_deleteVote!['myVote']['vote'] == true ? '同意' : '反对'}',
                         style: TextStyle(
                             color: _deleteVote!['myVote']['vote'] == true
-                                ? Colors.red
-                                : Colors.green)),
+                                ? Design.gain
+                                : Design.loss)),
                   ],
                 ],
               ),

@@ -293,6 +293,13 @@ func RequestDeleteFamily(c *gin.Context) {
 		return
 	}
 
+	// 终身绑定后不允许解散家庭（此前 bound 只写不读，这里补上真实约束）
+	var fam models.Family
+	if err := database.DB.First(&fam, m.FamilyID).Error; err == nil && fam.Bound {
+		utils.Fail(c, http.StatusBadRequest, utils.CodeBadRequest, "家庭已终身绑定，无法解散")
+		return
+	}
+
 	// 检查是否有待处理的删除请求（pending 或 approved 均视为进行中）
 	var existing models.DeleteFamilyRequest
 	if err := database.DB.Where("family_id = ? AND status IN ?", m.FamilyID, []string{"pending", "approved"}).First(&existing).Error; err == nil {
@@ -371,6 +378,12 @@ func VoteDeleteFamily(c *gin.Context) {
 	var m models.FamilyMember
 	if err := database.DB.Where("user_id = ? AND family_id = ? AND status = ?", uid, request.FamilyID, models.MemberStatusActive).First(&m).Error; err != nil {
 		utils.Fail(c, http.StatusForbidden, utils.CodeForbidden, "不是该家庭成员")
+		return
+	}
+	// 终身绑定后不能投票解散
+	var vfam models.Family
+	if err := database.DB.First(&vfam, request.FamilyID).Error; err == nil && vfam.Bound {
+		utils.Fail(c, http.StatusBadRequest, utils.CodeBadRequest, "家庭已终身绑定，无法解散")
 		return
 	}
 

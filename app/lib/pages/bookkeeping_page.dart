@@ -471,7 +471,7 @@ class _BookkeepingPageState extends State<BookkeepingPage> {
       key: ValueKey(tx.id),
       direction: DismissDirection.endToStart,
       background: Container(
-        color: Colors.redAccent,
+        color: Design.gain,
         alignment: Alignment.centerRight,
         padding: const EdgeInsets.only(right: 20),
         child: const Icon(Icons.delete_outline, color: Colors.white),
@@ -610,7 +610,8 @@ class _BookkeepingPageState extends State<BookkeepingPage> {
               onPressed: () => Navigator.pop(ctx, false),
               child: const Text('取消')),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('删除'),
           ),
@@ -1095,10 +1096,10 @@ class _TxTile extends StatelessWidget {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
           decoration: BoxDecoration(
-              color: Colors.amber.withValues(alpha: 0.22),
+              color: Design.blue.withValues(alpha: 0.14),
               borderRadius: BorderRadius.circular(4)),
           child: Text('→${_bucketShort(tx.targetBucket)}',
-              style: const TextStyle(fontSize: 10, color: Colors.brown)),
+              style: const TextStyle(fontSize: 10, color: Design.blue)),
         ),
       ],
       if (tx.loanName.isNotEmpty) ...[
@@ -1107,14 +1108,13 @@ class _TxTile extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
             decoration: BoxDecoration(
-              color: Colors.orange.withValues(alpha: 0.18),
+              color: Design.gold.withValues(alpha: 0.16),
               borderRadius: BorderRadius.circular(6),
             ),
             child: Text('偿还：${tx.loanName}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style:
-                    const TextStyle(fontSize: 10, color: Color(0xFFFFB86B))),
+                style: const TextStyle(fontSize: 10, color: Design.gold)),
           ),
         ),
       ],
@@ -1123,7 +1123,7 @@ class _TxTile extends StatelessWidget {
         Tooltip(
           message: '超过无顾虑单笔 (${f.format(worryPerBuy)} 元)',
           child: const Icon(Icons.warning_amber_rounded,
-              size: 16, color: Colors.deepOrange),
+              size: 16, color: Design.gain),
         ),
       ],
     ];
@@ -1179,7 +1179,8 @@ class _AddTxSheetState extends State<_AddTxSheet> {
   Set<String> _selectedSources = {'cash'}; // 当前选中的来源桶
   FutureFinanceData? _futureData;
   bool _loadingLoans = false;
-  double _monthlyIncome = 0; // 月均收入（非意外收入），存钱快捷比例的基数
+  double _monthlyIncome = 0; // 月均收入（非意外收入），估算应存目标的基数
+  Allocation? _alloc; // 本月应存/已存进度（来自 overview.allocation），用于「xx补齐」
   ({double saving, double investment, double emergency, double pension}) _planRatios =
       (saving: 0, investment: 0, emergency: 0, pension: 0);
   Map<String, double> _bucketBalances = {}; // 各桶当前余额，来源选择器上显示
@@ -1426,6 +1427,7 @@ class _AddTxSheetState extends State<_AddTxSheet> {
       if (data != null) {
         setState(() {
           _monthlyIncome = data.allocation.avgMonthlyIncome;
+          _alloc = data.allocation;
           _bucketBalances = {
             'cash': data.remainingBudget,
             'saving': data.savingBalance,
@@ -1457,53 +1459,61 @@ class _AddTxSheetState extends State<_AddTxSheet> {
 
   /// 存钱快捷比例：只用财务预规划中设置好的比例，取整到十位
   Widget _savingQuickPicks() {
-    final f = NumberFormat('#,##0');
     final plan = _planRatios;
+    final a = _alloc;
+    // (名称, 存钱分类, 本月应存, 本月已存, 预规划比例)
+    final items = <(String, String, double, double, double)>[
+      ('储蓄', TxCategory.transferToSaving, a?.savingTarget ?? 0,
+          a?.savingThisMonth ?? 0, plan.saving),
+      ('投资', TxCategory.transferToInvestment, a?.investmentTarget ?? 0,
+          a?.investmentThisMonth ?? 0, plan.investment),
+      ('应急', TxCategory.transferToEmergency, a?.emergencyTarget ?? 0,
+          a?.emergencyThisMonth ?? 0, plan.emergency),
+      ('养老', TxCategory.transferToPension, a?.pensionTarget ?? 0,
+          a?.pensionThisMonth ?? 0, plan.pension),
+    ];
+    final chips = <Widget>[];
+    for (final it in items) {
+      // 本月未发薪（本月应存为 0）时，用 月均收入 × 预规划比例 估算应存目标
+      final target = it.$3 > 0 ? it.$3 : _monthlyIncome * it.$5;
+      if (target <= 0.005) continue;
+      final due = target - it.$4;
+      final full = due <= 0.005;
+      chips.add(_dueChip(it.$1, it.$2, full ? 0 : due, full));
+    }
+    if (chips.isEmpty) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (_monthlyIncome > 0)
-          Text('月均收入 ${f.format(_monthlyIncome)} 元（按预规划比例计算）',
-              style: TextStyle(fontSize: 11, color: AppTheme.textDim)),
+        Text('按本月应存目标补齐差额，点选自动填入',
+            style: Design.caption(context)),
         const SizedBox(height: 6),
-        Wrap(
-          spacing: 8,
-          runSpacing: 6,
-          children: [
-            if (plan.saving > 0)
-              _ratioChip('储蓄 ${(plan.saving * 100).round()}%', plan.saving,
-                  TxCategory.transferToSaving),
-            if (plan.investment > 0)
-              _ratioChip('投资 ${(plan.investment * 100).round()}%',
-                  plan.investment, TxCategory.transferToInvestment),
-            if (plan.emergency > 0)
-              _ratioChip('应急 ${(plan.emergency * 100).round()}%',
-                  plan.emergency, TxCategory.transferToEmergency),
-            if (plan.pension > 0)
-              _ratioChip('养老 ${(plan.pension * 100).round()}%', plan.pension,
-                  TxCategory.transferToPension),
-          ],
-        ),
+        Wrap(spacing: 8, runSpacing: 6, children: chips),
       ],
     );
   }
 
-  Widget _ratioChip(String label, double ratio, String category) {
+  /// 「xx补齐」：点选后把差额填进金额，并把存钱类型切到对应桶
+  Widget _dueChip(String name, String category, double due, bool full) {
+    final f = NumberFormat('#,##0.00');
     return ActionChip(
-      label: Text(label),
-      onPressed: () {
-        // 按比例计算，取整到十位；不超过待支配余额
-        var v = (_monthlyIncome * ratio / 10).roundToDouble() * 10;
-        final bal = _pendingBalance;
-        if (bal != null && v > bal) v = bal.floorToDouble();
-        // 快捷比例带类型：点「应急 5%」应同时把存钱类型切成应急，
-        // 否则填了金额但类型 UI 不变（钱会按旧类型进错桶）
-        setState(() {
-          _amount.text = v.toStringAsFixed(0);
-          _category = category;
-          _targetBucket = TxCategory.bucketFromTransfer[category];
-        });
-      },
+      label: Text(full ? '$name已补齐' : '$name补齐 ${f.format(due)}'),
+      onPressed: full
+          ? null
+          : () {
+              var v = due;
+              final bal = _pendingBalance;
+              if (bal != null && v > bal) v = bal;
+              if (v <= 0.005) {
+                _showTopSnack('待支配余额不足，无法补齐');
+                return;
+              }
+              setState(() {
+                _amount.text = v.toStringAsFixed(2);
+                _category = category;
+                _targetBucket = TxCategory.bucketFromTransfer[category];
+              });
+            },
     );
   }
 
@@ -1990,7 +2000,7 @@ class _AddTxSheetState extends State<_AddTxSheet> {
                           '${TxCategory.sourceBucketLabels[src] ?? src} 金额',
                       prefixText: '¥ ',
                       prefixStyle: const TextStyle(
-                          color: Colors.redAccent, fontWeight: FontWeight.w700),
+                          color: Design.gain, fontWeight: FontWeight.w700),
                       isDense: true,
                     ),
                     onChanged: (_) => setState(_syncRepayFromSources),
@@ -2002,22 +2012,22 @@ class _AddTxSheetState extends State<_AddTxSheet> {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 decoration: BoxDecoration(
-                  color: Colors.green.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(8),
+                  color: Design.blue.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
                   border:
-                      Border.all(color: Colors.green.withValues(alpha: 0.35)),
+                      Border.all(color: Design.blue.withValues(alpha: 0.4)),
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     const Text('合计',
                         style: TextStyle(
-                            fontWeight: FontWeight.w600, color: Colors.green)),
+                            fontWeight: FontWeight.w600, color: Design.blue)),
                     Text(
                       '¥ ${_computeSourceTotal().toStringAsFixed(2)}',
                       style: const TextStyle(
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF7EE0A6),
+                          color: Design.blue,
                           fontSize: 16),
                     ),
                   ],
@@ -2070,31 +2080,33 @@ class _AddTxSheetState extends State<_AddTxSheet> {
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                  color: Colors.indigo.withValues(alpha: 0.22),
-                  borderRadius: BorderRadius.circular(8)),
+                  color: Design.panelAlt(context),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                      color: Design.hairline(context), width: 0.6)),
               child: Column(children: [
-                const Row(children: [
-                  Icon(Icons.info_outline, size: 14, color: Colors.indigo),
-                  SizedBox(width: 6),
+                Row(children: [
+                  Icon(Icons.info_outline,
+                      size: 14, color: Design.secondaryText(context)),
+                  const SizedBox(width: 6),
                   Expanded(
                     child: Text('存钱模块的转账不影响家庭总财富',
-                        style: TextStyle(fontSize: 11, color: Colors.indigo)),
+                        style: Design.caption(context)),
                   ),
                 ]),
                 const SizedBox(height: 4),
                 Row(children: [
-                  const Icon(Icons.account_balance_wallet_outlined,
-                      size: 14, color: Colors.indigo),
+                  Icon(Icons.account_balance_wallet_outlined,
+                      size: 14, color: Design.secondaryText(context)),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
                       _pendingBalance == null
                           ? '来源：待支配'
                           : '来源：待支配（余额 ${_fmt(_pendingBalance!)} 元）',
-                      style: const TextStyle(
-                          fontSize: 11,
-                          color: Colors.indigo,
-                          fontWeight: FontWeight.w600),
+                      style: Design.caption(context).copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: Design.primaryText(context)),
                     ),
                   ),
                 ]),

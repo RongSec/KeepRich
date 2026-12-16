@@ -13,6 +13,7 @@ import '../services/notify.dart';
 import '../services/theme_controller.dart';
 import '../services/updater.dart';
 import '../services/web_updater.dart';
+import '../design.dart';
 import '../theme.dart';
 import '../widgets/account_avatar.dart';
 import '../utils/display_name.dart';
@@ -85,7 +86,11 @@ class _SettingsPageState extends State<SettingsPage> {
         children: [
           // ── 账号卡片（独立卡，仿参考图顶部服务卡）──
           Container(
-            decoration: AppTheme.glassCard(radius: 16),
+            decoration: BoxDecoration(
+              color: Design.panel(context),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: Design.hairline(context), width: 0.6),
+            ),
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Row(
@@ -135,7 +140,7 @@ class _SettingsPageState extends State<SettingsPage> {
             _Tile(
               icon: Icons.dns_outlined,
               title: '服务端地址',
-              value: AppConfig.serverHost,
+              subtitle: AppConfig.serverHost,
               onTap: () async {
                 await showServerAddressDialog(context);
                 if (mounted) setState(() {});
@@ -143,7 +148,6 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             _Tile(
               icon: Icons.system_update_outlined,
-              iconColor: Colors.teal,
               title: '检查更新',
               subtitle: '查看新版本并在线升级',
               onTap: () => _checkUpdate(context),
@@ -168,7 +172,6 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             _Tile(
               icon: Icons.tune_outlined,
-              iconColor: Colors.indigo,
               title: '通知设置',
               subtitle: '按类型开关通知、编辑通知文案格式',
               onTap: () => Navigator.push(
@@ -184,12 +187,11 @@ class _SettingsPageState extends State<SettingsPage> {
             _Tile(
               icon: Icons.family_restroom_outlined,
               title: '家庭管理',
-              subtitle: '创建/加入家庭、家庭码、终身绑定',
+              subtitle: '创建 / 加入家庭、家庭码、入伙审批',
               onTap: () => context.push('/family'),
             ),
             _Tile(
               icon: Icons.people_outline,
-              iconColor: Colors.blue,
               title: '用户管理',
               subtitle: '查看家庭成员、调整管理员、移除成员',
               onTap: () => Navigator.push(context,
@@ -217,17 +219,9 @@ class _SettingsPageState extends State<SettingsPage> {
               subtitle: '修改密码、MFA 多因子认证',
               onTap: () => context.push('/security'),
             ),
-            _Tile(
-              icon: Icons.devices_other_outlined,
-              title: '已登录设备',
-              subtitle: '查看并撤销其他设备的登录',
-              onTap: () => context.push('/devices'),
-            ),
             Consumer<DeviceAuthService>(
               builder: (ctx, deviceAuth, _) => _Tile(
                 icon: Icons.fingerprint,
-                iconColor:
-                    deviceAuth.isSupported ? AppTheme.gold : AppTheme.textDim,
                 title: '生物识别登录',
                 subtitle: deviceAuth.getStatusDescription(),
                 trailing: kIsWeb || !deviceAuth.isSupported
@@ -317,14 +311,10 @@ class _SectionLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 20, 0, 8),
+      padding: const EdgeInsets.fromLTRB(4, 22, 0, 8),
       child: Text(
-        text,
-        style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 0.3,
-            color: AppTheme.textDim),
+        text.toUpperCase(),
+        style: Design.label(context),
       ),
     );
   }
@@ -341,13 +331,17 @@ class _GroupCard extends StatelessWidget {
       if (i > 0) {
         rows.add(Padding(
           padding: const EdgeInsets.only(left: 60),
-          child: Divider(height: 1, color: AppTheme.line),
+          child: Divider(height: 1, color: Design.hairline(context)),
         ));
       }
       rows.add(children[i]);
     }
     return Container(
-      decoration: AppTheme.glassCard(radius: 16),
+      decoration: BoxDecoration(
+        color: Design.panel(context),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Design.hairline(context), width: 0.6),
+      ),
       clipBehavior: Clip.antiAlias,
       child: Column(children: rows),
     );
@@ -360,8 +354,6 @@ class _Tile extends StatelessWidget {
     required this.icon,
     required this.title,
     this.subtitle,
-    this.value,
-    this.iconColor,
     this.badge = 0,
     this.trailing,
     this.danger = false,
@@ -371,8 +363,6 @@ class _Tile extends StatelessWidget {
   final IconData icon;
   final String title;
   final String? subtitle;
-  final String? value;
-  final Color? iconColor;
   final int badge;
   final Widget? trailing;
   final bool danger;
@@ -389,8 +379,9 @@ class _Tile extends StatelessWidget {
           children: [
             Icon(icon,
                 size: 22,
-                color: iconColor ??
-                    (danger ? Theme.of(context).colorScheme.error : AppTheme.textDim)),
+                color: danger
+                    ? Theme.of(context).colorScheme.error
+                    : AppTheme.textDim),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -438,19 +429,6 @@ class _Tile extends StatelessWidget {
                 ],
               ),
             ),
-            if (value != null) ...[
-              const SizedBox(width: 8),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 160),
-                child: Text(
-                  value!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.right,
-                  style: TextStyle(fontSize: 12.5, color: AppTheme.textDim),
-                ),
-              ),
-            ],
             if (trailing != null) ...[
               const SizedBox(width: 8),
               trailing!,
@@ -675,17 +653,18 @@ class _NotificationsPageState extends State<NotificationsPage> {
   }
 
   Color _colorOf(String t) {
+    // 统一到设计系统语义色，不用 Material 原色
     switch (t) {
       case NotifyType.overSpend:
-        return Colors.redAccent;
+        return Design.gain; // 红：超支警示
       case NotifyType.bigPurchase:
-        return Colors.deepOrange;
+        return Design.gold; // 金：大额消费
       case NotifyType.familyApply:
-        return Colors.blue;
+        return Design.blue; // 蓝：家庭申请
       case NotifyType.familyResult:
-        return Colors.green;
+        return Design.loss; // 绿：结果
       default:
-        return Colors.indigo;
+        return Design.slate;
     }
   }
 
@@ -752,98 +731,125 @@ class _NotificationsPageState extends State<NotificationsPage> {
                     )
                   : RefreshIndicator(
                       onRefresh: _load,
-                      child: ListView.separated(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: ListView.builder(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                         itemCount: _list.length,
-                        separatorBuilder: (_, __) =>
-                            const Divider(height: 1, indent: 72),
-                        itemBuilder: (_, i) {
-                          final n = _list[i];
-                          final color = _colorOf(n.type);
-                          final isPending = _pendingRead.contains(n.id);
-                          return ListTile(
-                            leading: CircleAvatar(
-                              backgroundColor: color.withValues(alpha: 0.12),
-                              child:
-                                  Icon(_iconOf(n.type), color: color, size: 20),
-                            ),
-                            title: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    n.title.isEmpty
-                                        ? NotifyType.labelOf(n.type)
-                                        : n.title,
-                                    style: TextStyle(
-                                      fontWeight: n.read
-                                          ? FontWeight.w400
-                                          : FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                                if (!n.read)
-                                  Container(
-                                    width: 8,
-                                    height: 8,
-                                    margin: const EdgeInsets.only(left: 6),
-                                    decoration: const BoxDecoration(
-                                        color: Colors.red,
-                                        shape: BoxShape.circle),
-                                  ),
-                              ],
-                            ),
-                            subtitle: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                if (n.content.isNotEmpty)
-                                  Padding(
-                                    padding: const EdgeInsets.only(top: 2),
-                                    child: Text(n.content,
-                                        style: const TextStyle(fontSize: 13)),
-                                  ),
-                                const SizedBox(height: 4),
-                                Row(
-                                  children: [
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 6, vertical: 1),
-                                      decoration: BoxDecoration(
-                                        color: color.withValues(alpha: 0.1),
-                                        borderRadius: BorderRadius.circular(4),
-                                      ),
-                                      child: Text(
-                                        NotifyType.labelOf(n.type),
-                                        style: TextStyle(
-                                            fontSize: 10, color: color),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      _timeStr(n.createdAt),
-                                      style: TextStyle(
-                                          fontSize: 11,
-                                          color: AppTheme.textDim),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                            trailing: n.read
-                                ? null
-                                : (isPending
-                                    ? const SizedBox(
-                                        width: 18,
-                                        height: 18,
-                                        child: CircularProgressIndicator(
-                                            strokeWidth: 2),
-                                      )
-                                    : const Icon(Icons.chevron_right,
-                                        size: 20)),
-                            onTap: n.read ? null : () => _markRead(n),
-                          );
-                        },
+                        itemBuilder: (_, i) => _noticeCard(_list[i]),
                       ),
                     ),
+    );
+  }
+
+  Widget _noticeCard(NotificationItem n) {
+    final color = _colorOf(n.type);
+    final isPending = _pendingRead.contains(n.id);
+    final unread = !n.read;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: Design.panel(context),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Design.hairline(context), width: 0.6),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: unread ? () => _markRead(n) : null,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.13),
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: Icon(_iconOf(n.type), color: color, size: 19),
+                ),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              n.title.isEmpty
+                                  ? NotifyType.labelOf(n.type)
+                                  : n.title,
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight:
+                                    unread ? FontWeight.w700 : FontWeight.w500,
+                                color: Design.primaryText(context),
+                              ),
+                            ),
+                          ),
+                          if (unread)
+                            Container(
+                              width: 8,
+                              height: 8,
+                              margin: const EdgeInsets.only(left: 6),
+                              decoration: BoxDecoration(
+                                  color: Design.gain,
+                                  shape: BoxShape.circle),
+                            ),
+                        ],
+                      ),
+                      if (n.content.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          n.content,
+                          style: Design.caption(context)
+                              .copyWith(fontSize: 13, height: 1.4),
+                        ),
+                      ],
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 7, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: color.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              NotifyType.labelOf(n.type),
+                              style: TextStyle(fontSize: 10.5, color: color),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(_timeStr(n.createdAt),
+                              style: Design.caption(context)
+                                  .copyWith(fontSize: 11.5)),
+                          const Spacer(),
+                          if (unread)
+                            isPending
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 2),
+                                  )
+                                : Icon(Icons.chevron_right,
+                                    size: 18,
+                                    color: Design.secondaryText(context)),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -950,7 +956,8 @@ class _UserManagementPageState extends State<UserManagementPage> {
               onPressed: () => Navigator.pop(ctx, false),
               child: const Text('取消')),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            style: FilledButton.styleFrom(
+                  backgroundColor: Theme.of(context).colorScheme.error),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('移除'),
           ),
@@ -977,7 +984,8 @@ class _UserManagementPageState extends State<UserManagementPage> {
               onPressed: () => Navigator.pop(ctx, false),
               child: const Text('取消')),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            style: FilledButton.styleFrom(
+                  backgroundColor: Theme.of(context).colorScheme.error),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('立即删除'),
           ),
@@ -1007,25 +1015,29 @@ class _UserManagementPageState extends State<UserManagementPage> {
                     if (_isAdmin)
                       Padding(
                         padding: const EdgeInsets.all(12),
-                        child: Card(
-                          color: Colors.amber.shade50,
-                          child: Padding(
-                            padding: const EdgeInsets.all(12),
-                            child: Row(children: [
-                              const Icon(Icons.admin_panel_settings,
-                                  color: Color(0xFFB8860B)),
-                              const SizedBox(width: 8),
-                              const Expanded(
-                                  child: Text('你是家庭管理员，可管理成员角色与执行冷静期到期后的家庭删除',
-                                      style: TextStyle(
-                                          fontSize: 13,
-                                          color: Color(0xFF6B4A00)))),
-                              FilledButton.tonal(
-                                onPressed: _forceDeleteFamily,
-                                child: const Text('执行删除'),
-                              ),
-                            ]),
+                        child: Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Design.panelAlt(context),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                                color: Design.hairline(context), width: 0.6),
                           ),
+                          child: Row(children: [
+                            Icon(Icons.admin_panel_settings_outlined,
+                                color: Design.wealth(context), size: 20),
+                            const SizedBox(width: 8),
+                            Expanded(
+                                child: Text(
+                                    '你是家庭管理员，可管理成员角色与执行冷静期到期后的家庭删除',
+                                    style: Design.caption(context)
+                                        .copyWith(fontSize: 13))),
+                            const SizedBox(width: 6),
+                            FilledButton.tonal(
+                              onPressed: _forceDeleteFamily,
+                              child: const Text('执行删除'),
+                            ),
+                          ]),
                         ),
                       ),
                     ..._members.map((m) {
@@ -1059,7 +1071,7 @@ class _UserManagementPageState extends State<UserManagementPage> {
                                 ],
                               )
                             : (m.isAdmin
-                                ? const Icon(Icons.star, color: Colors.amber)
+                                ? Icon(Icons.star, color: Design.wealth(context))
                                 : null),
                       );
                     }),

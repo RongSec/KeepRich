@@ -356,3 +356,217 @@ class EmptyHint extends StatelessWidget {
     );
   }
 }
+
+// ------------------------------------------------------------ 明细弹窗
+
+/// 弹窗里的「主角数字」块
+class DetailHero extends StatelessWidget {
+  const DetailHero({
+    super.key,
+    required this.label,
+    required this.value,
+    this.color,
+  });
+  final String label;
+  final String value;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+      decoration: BoxDecoration(
+        color: Design.panelAlt(context),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+            color: (color ?? Design.wealth(context))
+                .withValues(alpha: 0.35),
+            width: 0.8),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label.toUpperCase(), style: Design.label(context)),
+          const SizedBox(height: 6),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(value,
+                style: Design.bigNumber(context, color: color)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 弹窗里的分组标题
+class DetailSectionTitle extends StatelessWidget {
+  const DetailSectionTitle(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(2, 14, 2, 4),
+        child: Text(text.toUpperCase(), style: Design.label(context)),
+      );
+}
+
+/// 弹窗里的一行：左标签、右数值
+class DetailRow extends StatelessWidget {
+  const DetailRow(this.label, this.value, {super.key, this.color});
+  final String label;
+  final String value;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: Text(label, style: Design.subtitle(context))),
+          const SizedBox(width: 12),
+          Text(value,
+              style: Design.money(context, size: 15, color: color)),
+        ],
+      ),
+    );
+  }
+}
+
+/// 弹窗里的口径说明条
+class DetailNote extends StatelessWidget {
+  const DetailNote(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      decoration: BoxDecoration(
+        color: Design.panelAlt(context),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Design.hairline(context), width: 0.6),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.info_outline,
+              size: 15, color: Design.secondaryText(context)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(text,
+                style: Design.caption(context).copyWith(height: 1.45)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 统一明细弹窗：圆角面板 + 描边 + 图标标题 + 主/次按钮
+Future<void> showDetailDialog(
+  BuildContext context, {
+  required String title,
+  required IconData icon,
+  Color? iconColor,
+  required List<Widget> children,
+  String? primaryLabel,
+  VoidCallback? onPrimary,
+}) {
+  final tint = iconColor ?? Design.accent(context);
+  return showDialog<void>(
+    context: context,
+    builder: (ctx) => Dialog(
+      backgroundColor: Design.panel(ctx),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(22),
+        side: BorderSide(color: Design.hairline(ctx), width: 0.6),
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: tint.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(icon, size: 19, color: tint),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(title,
+                        style: Design.title(ctx).copyWith(fontSize: 18)),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    tooltip: '关闭',
+                    icon: Icon(Icons.close,
+                        size: 20, color: Design.secondaryText(ctx)),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: children,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              if (primaryLabel != null && onPrimary != null)
+                Row(
+                  children: [
+                    Expanded(
+                      child: SizedBox(
+                        height: 46,
+                        child: OutlinedButton(
+                          onPressed: () => Navigator.pop(ctx),
+                          child: const Text('关闭'),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: SizedBox(
+                        height: 46,
+                        child: FilledButton(
+                          onPressed: () {
+                            Navigator.pop(ctx);
+                            onPrimary();
+                          },
+                          child: Text(primaryLabel),
+                        ),
+                      ),
+                    ),
+                  ],
+                )
+              else
+                SizedBox(
+                  height: 46,
+                  child: FilledButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    child: const Text('关闭'),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}

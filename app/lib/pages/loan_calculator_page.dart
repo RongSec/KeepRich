@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../design.dart';
 import 'package:intl/intl.dart';
 
 import '../utils/money.dart';
@@ -203,40 +205,39 @@ class _LoanCalculatorPageState extends State<LoanCalculatorPage> {
                         style: Theme.of(context).textTheme.titleMedium),
                     const SizedBox(height: 12),
                     _resultRow(
-                        '每月还款', f.format(_monthlyPayment), Colors.indigo),
+                        '每月还款', f.format(_monthlyPayment), Design.blue),
                     _resultRow('还款总额', f.format(_totalPayment), AppTheme.text),
-                    _resultRow('总利息', f.format(_totalInterest), Colors.red),
+                    _resultRow('总利息', f.format(_totalInterest), Design.gain),
                     _resultRow(
                         '负债比率（月供 ÷ 收入）',
                         '${(_debtRatio * 100).toStringAsFixed(1)}%',
                         _debtRatio <= widget.loanRatio
-                            ? Colors.green
-                            : Colors.red),
+                            ? Design.loss
+                            : Design.gain),
                     _resultRow(
                         '预规划贷款比例',
                         '${(widget.loanRatio * 100).toStringAsFixed(0)}%',
-                        Colors.blueGrey),
+                        Design.slate),
                     const Divider(),
                     // 判断结果
                     Container(
                       width: double.infinity,
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        color: _canAfford
-                            ? Colors.green.shade50
-                            : Colors.red.shade50,
-                        borderRadius: BorderRadius.circular(12),
+                        color: (_canAfford ? Design.loss : Design.gain)
+                            .withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(14),
                         border: Border.all(
-                          color: _canAfford
-                              ? Colors.green.shade200
-                              : Colors.red.shade200,
+                          color: (_canAfford ? Design.loss : Design.gain)
+                              .withValues(alpha: 0.45),
+                          width: 0.8,
                         ),
                       ),
                       child: Column(
                         children: [
                           Icon(
                             _canAfford ? Icons.check_circle : Icons.cancel,
-                            color: _canAfford ? Colors.green : Colors.red,
+                            color: _canAfford ? Design.loss : Design.gain,
                             size: 48,
                           ),
                           const SizedBox(height: 8),
@@ -245,9 +246,7 @@ class _LoanCalculatorPageState extends State<LoanCalculatorPage> {
                             style: TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w600,
-                              color: _canAfford
-                                  ? Colors.green.shade700
-                                  : Colors.red.shade700,
+                              color: _canAfford ? Design.loss : Design.gain,
                             ),
                           ),
                           const SizedBox(height: 4),
@@ -259,9 +258,7 @@ class _LoanCalculatorPageState extends State<LoanCalculatorPage> {
                                     '高于预规划贷款比例${(widget.loanRatio * 100).toStringAsFixed(0)}%，不建议承担',
                             style: TextStyle(
                               fontSize: 13,
-                              color: _canAfford
-                                  ? Colors.green.shade600
-                                  : Colors.red.shade600,
+                              color: _canAfford ? Design.loss : Design.gain,
                             ),
                             textAlign: TextAlign.center,
                           ),

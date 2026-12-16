@@ -121,7 +121,7 @@ class _FutureFinancePageState extends State<FutureFinancePage> {
                         _loanCard(
                           title: '公积金贷款',
                           icon: Icons.account_balance,
-                          color: Colors.indigo,
+                          color: Design.blue,
                           count: _data!.housingFundLoans.length,
                           onAdd: () => _editHousingLoan(null),
                           summary: _data!.housingFundLoans.isEmpty
@@ -131,7 +131,7 @@ class _FutureFinancePageState extends State<FutureFinancePage> {
                         _loanCard(
                           title: '商业贷款',
                           icon: Icons.business_center,
-                          color: Colors.purple,
+                          color: Design.gold,
                           count: _data!.commercialLoans.length,
                           onAdd: () => _editCommercialLoan(null),
                           summary: _data!.commercialLoans.isEmpty
@@ -156,7 +156,7 @@ class _FutureFinancePageState extends State<FutureFinancePage> {
                         _loanCard(
                           title: '借款',
                           icon: Icons.monetization_on,
-                          color: Colors.deepOrange,
+                          color: Design.gold,
                           count: _data!.borrowedMoneys.length,
                           onAdd: () => _editBorrowedMoney(null),
                           summary: _data!.borrowedMoneys.isEmpty
@@ -334,7 +334,7 @@ class _FutureFinancePageState extends State<FutureFinancePage> {
             children: [
               Row(children: [
                 const Icon(Icons.savings_outlined,
-                    color: Colors.teal, size: 18),
+                    color: Design.loss, size: 18),
                 const SizedBox(width: 4),
                 const Text('未来利益',
                     style:
@@ -346,7 +346,7 @@ class _FutureFinancePageState extends State<FutureFinancePage> {
               ]),
               const SizedBox(height: 4),
               Text(summary,
-                  style: const TextStyle(fontSize: 11, color: Colors.teal),
+                  style: const TextStyle(fontSize: 11, color: Design.loss),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis),
               const SizedBox(height: 4),
@@ -385,7 +385,7 @@ class _FutureFinancePageState extends State<FutureFinancePage> {
                   l.id,
                   () => onEditHousing(l),
                   () => onDeleteHousing(l.id),
-                  Colors.indigo),
+                  Design.blue),
             for (final l in showCommercial)
               _loanItem(
                   '商业',
@@ -397,7 +397,7 @@ class _FutureFinancePageState extends State<FutureFinancePage> {
                   l.id,
                   () => onEditCommercial(l),
                   () => onDeleteCommercial(l.id),
-                  Colors.purple),
+                  Design.gold),
           ],
         ),
       ),
@@ -428,7 +428,7 @@ class _FutureFinancePageState extends State<FutureFinancePage> {
                   b.id,
                   () => onEditBorrowed(b),
                   () => onDeleteBorrowed(b.id),
-                  Colors.deepOrange),
+                  Design.gold),
             for (final b in benefits)
               _benefitItem(
                   b, () => onEditBenefit(b), () => onDeleteBenefit(b.id)),
@@ -480,7 +480,7 @@ class _FutureFinancePageState extends State<FutureFinancePage> {
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(),
                   icon: const Icon(Icons.delete_outline,
-                      size: 16, color: Colors.red),
+                      size: 16, color: Design.gain),
                   onPressed: onDelete),
             ]),
             Row(children: [
@@ -529,22 +529,22 @@ class _FutureFinancePageState extends State<FutureFinancePage> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                   decoration: BoxDecoration(
-                      color: Colors.teal.withValues(alpha: 0.1),
+                      color: Design.loss.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(4)),
                   child: const Text('未来利益',
-                      style: TextStyle(fontSize: 11, color: Colors.teal))),
+                      style: TextStyle(fontSize: 11, color: Design.loss))),
               const SizedBox(width: 6),
               Expanded(
                   child: Text(b.name,
                       style: const TextStyle(fontWeight: FontWeight.w500),
                       overflow: TextOverflow.ellipsis)),
               Text('现值 ${f.format(b.summary.presentValue)} 元',
-                  style: const TextStyle(fontSize: 11, color: Colors.teal)),
+                  style: const TextStyle(fontSize: 11, color: Design.loss)),
               IconButton(
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(),
                   icon: const Icon(Icons.delete_outline,
-                      size: 16, color: Colors.red),
+                      size: 16, color: Design.gain),
                   onPressed: onDelete),
             ]),
             Text(
@@ -572,13 +572,13 @@ class _FutureFinancePageState extends State<FutureFinancePage> {
             children: [
               for (final l in d.housingFundLoans)
                 _detailRow('公积金·${l.name}', l.summary.remainingAmount,
-                    l.summary.monthlyPayment, Colors.indigo, f),
+                    l.summary.monthlyPayment, Design.blue, f),
               for (final l in d.commercialLoans)
                 _detailRow('商业·${l.name}', l.summary.remainingAmount,
-                    l.summary.monthlyPayment, Colors.purple, f),
+                    l.summary.monthlyPayment, Design.gold, f),
               for (final l in d.borrowedMoneys)
                 _detailRow('借款·${l.name}', l.summary.remainingAmount,
-                    l.summary.monthlyPayment, Colors.deepOrange, f),
+                    l.summary.monthlyPayment, Design.gold, f),
               const Divider(),
               Row(children: [
                 const Text('合计', style: TextStyle(fontWeight: FontWeight.w700)),
@@ -756,7 +756,7 @@ class _FutureFinancePageState extends State<FutureFinancePage> {
               onPressed: () => Navigator.pop(ctx, false),
               child: const Text('取消')),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            style: FilledButton.styleFrom(backgroundColor: Design.gain),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('确认'),
           ),
@@ -1009,7 +1009,7 @@ class _LoanEditDialogState extends State<_LoanEditDialog> {
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                      color: Colors.blue.withValues(alpha: 0.20),
+                      color: Design.blue.withValues(alpha: 0.20),
                       borderRadius: BorderRadius.circular(8)),
                   child: Text('首月应还：${_previewMonthly!.toStringAsFixed(2)} 元',
                       style: const TextStyle(fontSize: 12)),
@@ -1214,11 +1214,11 @@ class _BenefitEditDialogState extends State<_BenefitEditDialog> {
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                      color: Colors.blue.withValues(alpha: 0.20),
+                      color: Design.blue.withValues(alpha: 0.20),
                       borderRadius: BorderRadius.circular(8)),
                   child: Row(children: [
                     const Icon(Icons.info_outline,
-                        size: 14, color: Colors.blue),
+                        size: 14, color: Design.blue),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
@@ -1228,7 +1228,7 @@ class _BenefitEditDialogState extends State<_BenefitEditDialog> {
                                 ? '按自定义年限逐月发放（折现计算）'
                                 : '按月/按年发放至预期寿命（折现计算）',
                         style:
-                            const TextStyle(fontSize: 11, color: Colors.blue),
+                            const TextStyle(fontSize: 11, color: Design.blue),
                       ),
                     ),
                   ]),
