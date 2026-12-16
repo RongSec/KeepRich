@@ -1,0 +1,113 @@
+name: images
+
+# 构建并推送 Docker 镜像到 GHCR（ghcr.io/rongsec/family-finance-*）。
+# 用 GitHub 自带 GITHUB_TOKEN（permissions.packages: write），不依赖外部 registry secrets。
+on:
+  push:
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-push:
+    name: Build & Push GHCR images
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: backend
+          - image: app-web
+          - image: admin-web
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version from pubspec
+        id: v
+        run: |
+          VER=$(grep -E '^version:' app/pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)
+          BUILD=$(grep -E '^version:' app/pubspec.yaml | awk '{print $2}' | cut -d'+' -f2)
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "build=$BUILD" >> "$GITHUB_OUTPUT"
+
+      # 只有 app-web / admin-web 需要 Flutter；backend 跳过以省时间
+      - name: Setup Java
+        if: matrix.image != 'backend'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Flutter
+        if: matrix.image != 'backend'
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.8'
+
+      - name: Build app-web
+        if: matrix.image == 'app-web'
+        working-directory: app
+        run: |
+          flutter pub get
+          flutter build web --release --base-href=/app/ --pwa-strategy=none \
+            --dart-define=APP_VERSION=${{ steps.v.outputs.version }} \
+            --dart-define=APP_BUILD_NUMBER=${{ steps.v.outputs.build }}
+
+      - name: Build admin-web
+        if: matrix.image == 'admin-web'
+        working-directory: admin
+        run: |
+          flutter pub get
+          flutter build web --release --base-href=/admin/
+
+      - name: Setup Go
+        if: matrix.image == 'backend'
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache-dependency-path: backend/go.sum
+
+      - name: Build backend binary
+        if: matrix.image == 'backend'
+        working-directory: backend
+        run: |
+          mkdir -p ../dist/backend
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o ../dist/backend/server .
+          cp -R config ../dist/backend/config
+
+      - name: Stage app-web dist
+        if: matrix.image == 'app-web'
+        run: |
+          mkdir -p dist/app-web
+          cp -R app/build/web dist/app-web/html
+          cp app/nginx.conf dist/app-web/nginx.conf
+
+      - name: Stage admin-web dist
+        if: matrix.image == 'admin-web'
+        run: |
+          mkdir -p dist/admin-web
+          cp -R admin/build/web dist/admin-web/html
+          cp admin/nginx.conf dist/admin-web/nginx.conf
+
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build & push ${{ matrix.image }}
+        uses: docker/build-push-action@v5
+        with:
+          context: dist/${{ matrix.image }}
+          file: .github/docker/${{ matrix.image == 'backend' && 'backend' || 'web' }}.Dockerfile
+          push: true
+          tags: |
+            ghcr.io/rongsec/family-finance-${{ matrix.image }}:${{ steps.v.outputs.version }}
+            ghcr.io/rongsec/family-finance-${{ matrix.image }}:latest
+          labels: |
+            org.opencontainers.image.source=https://github.com/RongSec/KeepRich
+            org.opencontainers.image.version=${{ steps.v.outputs.version }}
