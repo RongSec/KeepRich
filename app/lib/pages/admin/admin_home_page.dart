@@ -272,7 +272,6 @@ class _AdminFamiliesPageState extends State<AdminFamiliesPage> {
                 Text('家庭 ID: ${d['family']['id']}'),
                 Text('家庭名: ${d['family']['name']}'),
                 Text('管理员 UID: ${d['family']['adminUid']}'),
-                Text('绑定状态: ${d['family']['bound'] == true ? '已终身绑定' : '未绑定'}'),
                 const Divider(),
                 Text('成员数: ${d['memberCount']}'),
                 Text('记账笔数: ${d['txCount']}'),
