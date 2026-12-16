@@ -211,14 +211,14 @@ class NotifyService extends ChangeNotifier {
 
   /// 连接 WebSocket（?token= 携带 access token 鉴权，浏览器 WS 无法带 Authorization 头）
   void connect() {
-    if (_connected || !ApiClient.instance.hasToken) return;
+    if (_connected || !ApiClient.instance.hasIdentity) return;
     try {
+      // 本地优先身份：优先用 uid 建连（不再依赖会过期的 token）
+      final uid = ApiClient.instance.uid;
       final token = ApiClient.instance.accessToken;
-      if (token == null || token.isEmpty) return;
-      // token 通过 header 传（原生）：云网关会丢弃 URL 上的 token 参数，
-      // 用 ?token= 会一律 401，WebSocket 永远连不上 → 收不到任何推送。
+      if (uid == null && (token == null || token.isEmpty)) return;
       final wsUrl = Uri.parse(AppConfig.wsUrl);
-      _channel = openAuthedWs(wsUrl, token);
+      _channel = openAuthedWs(wsUrl, uid: uid, token: uid == null ? token : null);
       // 连接建立失败走 ready Future：不 catch 会变成未捕获异步异常（浏览器 pageerror）
       unawaited(_channel!.ready.then((_) {}, onError: (Object e) {
         debugPrint('[notify] ws ready failed: $e');
@@ -326,7 +326,7 @@ class NotifyService extends ChangeNotifier {
     }
     final delay = Duration(seconds: (5 * (1 << (_failCount - 1))).clamp(5, 60));
     _reconnectTimer = Timer(delay, () {
-      if (!_connected && ApiClient.instance.hasToken) {
+      if (!_connected && ApiClient.instance.hasIdentity) {
         connect();
       }
     });

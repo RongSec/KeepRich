@@ -283,6 +283,11 @@ class OverviewData {
   final double cashPoolIncome; // 累计进入待支配的收入（工资+意外+投资收益+过往存款）
   final double cashPoolTransfer; // 累计分配进桶
   final double cashPoolExpense; // 累计现金来源支出
+  // 剩余待支配（当月口径）
+  final double cashPoolCarryIn; // 继承：本月之前的待支配
+  final double cashPoolIncomeMonth; // 本月进入待支配的收入
+  final double cashPoolTransferMonth; // 本月存钱
+  final double cashPoolExpenseMonth; // 本月现金来源支出
 
   // 未来财富（不含债务，仅未来利益折现）— 用于 2x2 卡片阵列
   final double futureWealth;
@@ -306,6 +311,10 @@ class OverviewData {
     required this.cashPoolIncome,
     required this.cashPoolTransfer,
     required this.cashPoolExpense,
+    this.cashPoolCarryIn = 0,
+    this.cashPoolIncomeMonth = 0,
+    this.cashPoolTransferMonth = 0,
+    this.cashPoolExpenseMonth = 0,
     required this.totalHousingFund,
     required this.totalWealthProduct,
     required this.savingBalance,
@@ -374,6 +383,13 @@ class OverviewData {
         cashPoolIncome: (json['cashPoolIncome'] as num? ?? 0).toDouble(),
         cashPoolTransfer: (json['cashPoolTransfer'] as num? ?? 0).toDouble(),
         cashPoolExpense: (json['cashPoolExpense'] as num? ?? 0).toDouble(),
+        cashPoolCarryIn: (json['cashPoolCarryIn'] as num? ?? 0).toDouble(),
+        cashPoolIncomeMonth:
+            (json['cashPoolIncomeMonth'] as num? ?? 0).toDouble(),
+        cashPoolTransferMonth:
+            (json['cashPoolTransferMonth'] as num? ?? 0).toDouble(),
+        cashPoolExpenseMonth:
+            (json['cashPoolExpenseMonth'] as num? ?? 0).toDouble(),
         futureWealth: (json['futureWealth'] as num? ?? 0).toDouble(),
         allocation: Allocation.fromJson(
             json['allocation'] as Map<String, dynamic>? ?? {}),

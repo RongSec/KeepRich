@@ -91,7 +91,7 @@ class _OverviewPageState extends State<OverviewPage>
   Future<void> _load() async {
     // 本地优先：先秒显缓存，网络同步放后台（HIG Loading：show something as soon as possible）
     final cached = await ApiCache.instance.read<OverviewData>(
-      'overview?scope=$_scope',
+      ApiCache.keyFor('/overview', {'scope': _scope}),
       (d) => OverviewData.fromJson(d as Map<String, dynamic>),
     );
     if (!mounted) return;
@@ -682,11 +682,16 @@ class _OverviewPageState extends State<OverviewPage>
           value: f.format(ov.remainingBudget),
           color: ov.remainingBudget >= 0 ? Design.wealth(context) : Design.gain,
         ),
-        DetailRow('总现金收入', '+ ${f.format(ov.cashPoolIncome)}',
+        // 当月口径：继承（本月以前的待支配）+ 本月收入 − 本月存钱 − 本月支出
+        DetailRow(
+            '继承',
+            '${ov.cashPoolCarryIn < 0 ? '-' : '+'} ${f.format(ov.cashPoolCarryIn.abs())}',
+            color: ov.cashPoolCarryIn < 0 ? Design.loss : Design.gain),
+        DetailRow('本月收入', '+ ${f.format(ov.cashPoolIncomeMonth)}',
             color: Design.gain),
         const DetailSectionTitle('已分配'),
-        DetailRow('存钱', '- ${f.format(ov.cashPoolTransfer)}'),
-        DetailRow('支出', '- ${f.format(ov.cashPoolExpense)}'),
+        DetailRow('存钱', '- ${f.format(ov.cashPoolTransferMonth)}'),
+        DetailRow('支出', '- ${f.format(ov.cashPoolExpenseMonth)}'),
         const SizedBox(height: 12),
         const DetailNote('分配进桶后的钱属于桶；花桶里的钱不会再扣减待支配。公积金有独立账户，不计入待支配。'),
       ],

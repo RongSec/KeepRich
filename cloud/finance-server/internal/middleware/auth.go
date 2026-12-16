@@ -37,7 +37,7 @@ func JWT() gin.HandlerFunc {
 		// 仍走下面的 JWT 校验，两条路最终写入同一套上下文（CtxUID/CtxRole）。
 		// 注意：云托管网关可能自动注入 Authorization 头，因此不能以
 		// 「没有 Authorization」为前提，只要带了 X-Finance-UID 就按 uid 识别。
-		if c.GetHeader("X-Finance-UID") != "" && tryUIDIdentity(c) {
+		if tryUIDIdentity(c) {
 			return
 		}
 		// 云托管网关会用自家 JWT 覆盖 Authorization 头（实测确认），
@@ -131,6 +131,12 @@ func JWT() gin.HandlerFunc {
 // 返回 true 表示已处理（成功则放行，失败已写 401/403 并 abort），调用方直接 return。
 func tryUIDIdentity(c *gin.Context) bool {
 	raw := strings.TrimSpace(c.GetHeader("X-Finance-UID"))
+	if raw == "" {
+		// 浏览器 WebSocket 不能带自定义头：仅 /ws 允许 ?uid= 查询参数
+		if strings.HasSuffix(c.Request.URL.Path, "/ws") {
+			raw = strings.TrimSpace(c.Query("uid"))
+		}
+	}
 	if raw == "" {
 		return false
 	}

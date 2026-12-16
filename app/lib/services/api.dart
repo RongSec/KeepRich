@@ -443,6 +443,28 @@ class ApiClient {
     unawaited(_backgroundRefresh(req, ApiCache.keyFor(path, query)));
   }
 
+  Timer? _pendingBroadcast;
+
+  /// 节流广播（尾触发）：3 秒窗口内的多次刷新只广播一次，
+  /// 但窗口结束时会补发一次——此前窗口内被丢弃的广播会让页面永远停在旧数据。
+  void _broadcastDataChanged() {
+    final now = DateTime.now();
+    if (_lastDataBroadcast == null ||
+        now.difference(_lastDataBroadcast!) > const Duration(seconds: 3)) {
+      _lastDataBroadcast = now;
+      markDataChanged();
+      return;
+    }
+    if (_pendingBroadcast != null) return;
+    final wait =
+        const Duration(seconds: 3) - now.difference(_lastDataBroadcast!);
+    _pendingBroadcast = Timer(wait, () {
+      _pendingBroadcast = null;
+      _lastDataBroadcast = DateTime.now();
+      markDataChanged();
+    });
+  }
+
   /// 后台刷新缓存：不阻塞页面，成功后广播让页面自动更新
   Future<void> _backgroundRefresh(RequestOptions req, String key) async {
     if (_refreshing.contains(key)) return;
@@ -458,12 +480,7 @@ class ApiClient {
       if (resp.statusCode == 200 &&
           resp.data is Map &&
           _codeOf(resp.data) == 0) {
-        final now = DateTime.now();
-        if (_lastDataBroadcast == null ||
-            now.difference(_lastDataBroadcast!) > const Duration(seconds: 3)) {
-          _lastDataBroadcast = now;
-          markDataChanged();
-        }
+        _broadcastDataChanged();
       }
     } catch (_) {
       // 离线时保持缓存，不报错、不清空页面

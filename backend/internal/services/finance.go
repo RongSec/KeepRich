@@ -91,6 +91,12 @@ type OverviewData struct {
 	CashPoolTransfer float64 `json:"cashPoolTransfer"` // 累计分配进桶净额（存钱转账 + 消费额度自动入账 − 月末结转回流）
 	CashPoolExpense  float64 `json:"cashPoolExpense"`  // 累计现金来源支出（不含任何桶来源支出）
 
+	// 剩余待支配（当月口径）：继承 + 本月收入 − 本月存钱 − 本月支出
+	CashPoolCarryIn       float64 `json:"cashPoolCarryIn"`       // 继承：本月之前的待支配（上月结余）
+	CashPoolIncomeMonth   float64 `json:"cashPoolIncomeMonth"`   // 本月进入待支配的收入（不含公积金）
+	CashPoolTransferMonth float64 `json:"cashPoolTransferMonth"` // 本月存钱（转入各桶）
+	CashPoolExpenseMonth  float64 `json:"cashPoolExpenseMonth"`  // 本月现金来源支出
+
 	// 未来财富（不含债务，仅未来利益折现）— 用于 2x2 卡片阵列
 	FutureWealth float64 `json:"futureWealth"`
 
@@ -346,6 +352,11 @@ func (s *FinanceService) GetOverview(scope string, uid uint64, familyID *uint64)
 	// 否则把一笔账的来源从待支配改到消费额度桶时，已经扣掉的钱回不来。
 	// totalCash 已扣「转入桶 + 非额度来源支出」。
 	remaining := utils.Round2(totalCash)
+
+	// 剩余待支配（当月口径）：继承（本月之前的待支配）+ 本月收入 − 本月存钱 − 本月支出
+	// 继承直接由恒等式倒推：继承 = 剩余 − (本月收入 − 本月存钱 − 本月支出)
+	mi, mt, me := s.cashPoolMonthSplit(scope, uid, familyID,
+		time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location()).Unix(), now.Unix())
 	// 注意：这里不钳制负值。负数是真实现金池透支的信号，
 	// 归零会把"分配超了多少钱"这个事实藏起来（用户明确要求不要简单归零）。
 	// 根因见 ConsumptionLedger：消费额度按月扣减，而当月工资尚未入账时
@@ -452,6 +463,10 @@ func (s *FinanceService) GetOverview(scope string, uid uint64, familyID *uint64)
 		// 累计分配进桶净额 = 存钱转账 + 消费额度自动入账 − 月末结转回流
 		CashPoolTransfer:     utils.Round2(totalTransfer),
 		CashPoolExpense:      utils.Round2(cumulativeExpense),
+		CashPoolCarryIn:       utils.Round2(remaining - (mi - mt - me)),
+		CashPoolIncomeMonth:   utils.Round2(mi),
+		CashPoolTransferMonth: utils.Round2(mt),
+		CashPoolExpenseMonth:  utils.Round2(me),
 		FutureWealth:         wealthProduct, // 未来财富（仅未来利益折现，不含债务）
 		Allocation:           alloc,
 		TopPurchases:         top,
@@ -493,10 +508,20 @@ func (s *FinanceService) topPurchaseProjections(scope string, uid uint64, family
 			pp.EstimatedMonths = 0
 		} else {
 			// 用近 12 个月工资收入推月均（仅工资，不含公积金、过往存款等）
+			// 月均 = 近 12 月工资合计 / 有工资的月数（与 overview 的 avgMonthlyIncome 同口径）。
+			// 之前直接 /12：只记了 2 个月工资的人月均被缩成实际的 1/6，大件月数被放大。
 			yearAgo := time.Now().AddDate(-1, 0, 0).Unix()
 			var annual float64
 			_ = s.sumScopeAfter(scope, uid, familyID, models.TxTypeIncome, models.IncomeSalary, yearAgo, &annual)
-			monthly := annual / 12.0
+			mq := s.DB.Model(&models.Transaction{}).
+				Where("type = ? AND category = ? AND occurred_at >= ?",
+					models.TxTypeIncome, models.IncomeSalary, yearAgo)
+			mq = s.applyScopeQuery(mq, scope, uid, familyID)
+			activeMonths := CountDistinctMonths(mq)
+			if activeMonths < 1 {
+				activeMonths = 1
+			}
+			monthly := annual / float64(activeMonths)
 			avail := monthly * plan.BigPurchaseRatio
 			if avail <= 0 {
 				pp.EstimatedMonths = -1
@@ -749,6 +774,45 @@ func (s *FinanceService) sumScopeBetween(scope string, uid uint64, familyID *uin
 	}
 	q = s.applyScopeQuery(q, scope, uid, familyID)
 	return q.Select("COALESCE(SUM(amount),0)").Scan(out).Error
+}
+
+// cashPoolMonthSplit 本月进入/离开待支配（现金池）的三项：收入（不含公积金）、存钱、现金来源支出
+func (s *FinanceService) cashPoolMonthSplit(scope string, uid uint64, familyID *uint64, start, end int64) (income, transfer, expense float64) {
+	var inc, hf, pastHf, tr float64
+	_ = s.sumScopeBetween(scope, uid, familyID, models.TxTypeIncome, "", start, end, &inc)
+	_ = s.sumScopeBetween(scope, uid, familyID, models.TxTypeIncome, models.IncomeHousingFund, start, end, &hf)
+	_ = s.sumScopeBetween(scope, uid, familyID, models.TxTypeIncome, models.IncomePastHousing, start, end, &pastHf)
+	_ = s.sumScopeBetween(scope, uid, familyID, models.TxTypeTransfer, "", start, end, &tr)
+
+	q := s.DB.Model(&models.Transaction{}).
+		Where("type = ? AND occurred_at >= ? AND occurred_at < ?", models.TxTypeExpense, start, end)
+	q = s.applyScopeQuery(q, scope, uid, familyID)
+	var txs []models.Transaction
+	q.Select("amount", "source_bucket", "source_details").Find(&txs)
+	var totalExp, nonCash float64
+	for _, t := range txs {
+		totalExp += t.Amount
+		if t.SourceDetails != "" {
+			var details []struct {
+				Bucket string  `json:"bucket"`
+				Amount float64 `json:"amount"`
+			}
+			if json.Unmarshal([]byte(t.SourceDetails), &details) == nil {
+				for _, d := range details {
+					if d.Bucket != "" && d.Bucket != "cash" {
+						nonCash += d.Amount
+					}
+				}
+			}
+		} else if t.SourceBucket != "" && t.SourceBucket != "cash" {
+			nonCash += t.Amount
+		}
+	}
+	expense = totalExp - nonCash
+	if expense < 0 {
+		expense = 0
+	}
+	return inc - hf - pastHf, tr, expense
 }
 
 // sumScopeCategory 累计指定 type+category 的全量金额（无时间窗口）
