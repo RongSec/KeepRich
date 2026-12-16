@@ -71,7 +71,7 @@ class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
   }
 
   /// 开屏只做一次短动画：登录态一就绪就跳，不再固定等 3.2 秒。
-  /// 最短展示 700ms（避免闪一下就跳），最长 5 秒兜底。
+  /// 最短展示 1 秒（让开屏动画看得完整），最长 5 秒兜底。
   /// 用「计时器 + 监听」而不是轮询等待，结束时能把计时器全部取消，
   /// 否则 widget 测试会因为残留 Timer 判失败。
   void _startGate() {
@@ -79,7 +79,7 @@ class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
     _launchUri = HomeWidget.initiallyLaunchedFromHomeWidget()
         .timeout(const Duration(milliseconds: 900), onTimeout: () => null)
         .catchError((_) => null);
-    _minTimer = Timer(const Duration(milliseconds: 350), () {
+    _minTimer = Timer(const Duration(seconds: 1), () {
       _minElapsed = true;
       _go();
     });

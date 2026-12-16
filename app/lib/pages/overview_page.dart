@@ -214,11 +214,11 @@ class _OverviewPageState extends State<OverviewPage>
                   const SizedBox(height: 26),
                   SectionHeader(
                     title: '可用资金',
-                    subtitle: '点按任一项查看明细',
+                    subtitle: '现金 · 消费额度 · 公积金',
                   ),
                   _availableStrip(),
                   const SizedBox(height: 26),
-                  SectionHeader(title: '财务统筹', subtitle: '五桶资产分布'),
+                  SectionHeader(title: '财务统筹', subtitle: '四桶资产分布'),
                   _bucketPanel(),
                   const SizedBox(height: 26),
                   _topPurchasesCard(theme),
@@ -314,6 +314,11 @@ class _OverviewPageState extends State<OverviewPage>
           ),
           Divider(height: 1, color: Design.hairline(context)),
           StatLine(
+            label: '公积金',
+            value: f.format(ov.totalHousingFund),
+          ),
+          Divider(height: 1, color: Design.hairline(context)),
+          StatLine(
             label: '未来财富（折现）',
             value: f.format(ov.futureWealth),
             onTap: () => context.push('/future'),
@@ -323,7 +328,7 @@ class _OverviewPageState extends State<OverviewPage>
     );
   }
 
-  /// 五桶资产：极简条目 + 细进度条
+  /// 四桶资产（储蓄/投资/应急/养老）：极简条目 + 细进度条
   Widget _bucketPanel() {
     final f = NumberFormat('#,##0.00');
     final ov = _ov!;
@@ -332,7 +337,6 @@ class _OverviewPageState extends State<OverviewPage>
       ('投资', ov.investmentBalance, Icons.trending_up, Design.blue),
       ('应急备用金', ov.emergencyBalance, Icons.shield_outlined, Design.gain),
       ('养老金', ov.pensionBalance, Icons.umbrella_outlined, Design.loss),
-      ('公积金', ov.totalHousingFund, Icons.account_balance_outlined, Design.slate),
     ];
     return SoftPanel(
       padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 16),
