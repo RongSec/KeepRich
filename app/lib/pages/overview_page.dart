@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../design.dart';
+import '../glass.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
@@ -79,13 +81,35 @@ class _OverviewPageState extends State<OverviewPage>
     }
   }
 
+  /// 上次看的是家庭还是个人（同步提速：下次启动直接用它渲染缓存，不等 /family）
+  static const String _kScopeKey = 'overview_scope';
+
   /// 有家庭的用户默认看家庭范围（用户反馈）；无家庭保持个人。
+  /// 已保存过范围：立刻用本地缓存渲染，不再等 /family 往返。
   Future<void> _initScope() async {
+    String? saved;
+    try {
+      final p = await SharedPreferences.getInstance();
+      saved = p.getString(_kScopeKey);
+    } catch (_) {}
+    if (!mounted) return;
+    if (saved == 'family' || saved == 'personal') {
+      _scope = saved!;
+      unawaited(_load());
+      return;
+    }
     final r = await ApiClient.instance.getFamily();
     if (mounted && r.ok && r.data != null) {
       setState(() => _scope = 'family');
     }
     _load();
+  }
+
+  Future<void> _saveScope(String s) async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setString(_kScopeKey, s);
+    } catch (_) {}
   }
 
   Future<void> _load() async {
@@ -161,32 +185,19 @@ class _OverviewPageState extends State<OverviewPage>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(
+      appBar: GlassAppBar(
         title: const Text('总览'),
         actions: [
           if (_ov != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: SegmentedButton<String>(
-                // 去掉选中前的 ✓ 图标（会把文字挤偏），让「家庭 / 个人」严格居中
-                showSelectedIcon: false,
-                style: SegmentedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 18),
-                  textStyle: const TextStyle(
-                      fontSize: 13, fontWeight: FontWeight.w600),
-                ),
-                segments: const [
-                  ButtonSegment(value: 'family', label: Text('家庭')),
-                  ButtonSegment(value: 'personal', label: Text('个人')),
-                ],
-                selected: {_scope},
-                onSelectionChanged: (s) {
-                  setState(() => _scope = s.first);
-                  _load();
-                },
-              ),
+            GlassScopeToggle(
+              scope: _scope,
+              onChanged: (v) {
+                setState(() => _scope = v);
+                _saveScope(v);
+                _load();
+              },
             ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 4),
           if (_fromCache)
             Padding(
               padding: const EdgeInsets.only(right: 4),
@@ -210,18 +221,35 @@ class _OverviewPageState extends State<OverviewPage>
                 padding:
                     const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                 children: [
-                  _hero(),
+                  StaggeredAppear(index: 0, child: _hero()),
                   const SizedBox(height: 26),
-                  SectionHeader(
-                    title: '可用资金',
-                    subtitle: '现金 · 消费额度 · 公积金',
+                  StaggeredAppear(
+                    index: 1,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SectionHeader(
+                          title: '可用资金',
+                          subtitle: '现金 · 消费额度 · 公积金',
+                        ),
+                        _availableStrip(),
+                      ],
+                    ),
                   ),
-                  _availableStrip(),
                   const SizedBox(height: 26),
-                  SectionHeader(title: '财务统筹', subtitle: '四桶资产分布'),
-                  _bucketPanel(),
+                  StaggeredAppear(
+                    index: 2,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SectionHeader(title: '财务统筹', subtitle: '四桶资产分布'),
+                        _bucketPanel(),
+                      ],
+                    ),
+                  ),
                   const SizedBox(height: 26),
-                  _topPurchasesCard(theme),
+                  StaggeredAppear(
+                      index: 3, child: _topPurchasesCard(theme)),
                   const SizedBox(height: 28),
                 ],
               ),
@@ -268,10 +296,10 @@ class _OverviewPageState extends State<OverviewPage>
         FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
-          child: Text(
-            f.format(ov.totalWealth),
+          child: CountUpText(
+            ov.totalWealth,
+            formatter: f.format,
             style: Design.display(context, color: Design.wealth(context)),
-            maxLines: 1,
           ),
         ),
         const SizedBox(height: 10),
@@ -520,10 +548,9 @@ class _OverviewPageState extends State<OverviewPage>
   Widget _topPurchasesCard(ThemeData theme) {
     final f = NumberFormat('#,##0.00');
     final list = _ov!.topPurchases;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
+    return GlassPanel(
+      padding: const EdgeInsets.all(12),
+      child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(children: [
@@ -560,7 +587,6 @@ class _OverviewPageState extends State<OverviewPage>
                     ),
                   )),
           ],
-        ),
       ),
     );
   }
@@ -598,7 +624,7 @@ class _OverviewPageState extends State<OverviewPage>
     final beat = hasRecords && actualRate >= targetRate;
     final heroColor = !hasRecords
         ? Design.secondaryText(context)
-        : (beat ? Design.gain : Design.loss);
+        : (beat ? Design.loss : Design.gain);
 
     showDetailDialog(
       context,
@@ -615,13 +641,13 @@ class _OverviewPageState extends State<OverviewPage>
         const DetailSectionTitle('收益'),
         DetailRow('投入本金', f.format(totalPrincipal)),
         DetailRow('实际收益', f.format(totalProfit),
-            color: totalProfit >= 0 ? Design.gain : Design.loss),
+            color: totalProfit >= 0 ? Design.loss : Design.gain),
         DetailRow('预期收益', f.format(expectedProfit)),
         if (!hasRecords) ...[
           const SizedBox(height: 10),
           const DetailNote('今年还没有投资记录，暂无实际年化；转入投资桶的金额会作为本金参与汇算。'),
         ] else if (deficit > 0) ...[
-          DetailRow('缺失收益', f.format(deficit), color: Design.loss),
+          DetailRow('缺失收益', f.format(deficit), color: Design.gain),
           const SizedBox(height: 10),
           DetailNote(
               '补差方案：${year + 1}年每月从消费桶扣除 ${f.format(monthlyDeduction)} 元，自动转入投资桶'),
@@ -651,13 +677,13 @@ class _OverviewPageState extends State<OverviewPage>
         ),
         const DetailSectionTitle('本月流水'),
         DetailRow('本月自动入账', '+ ${f.format(ov.consumptionAutoIn)}',
-            color: Design.gain),
+            color: Design.income),
         DetailRow(
             '上月结转入',
             '${ov.consumptionCarryIn < 0 ? '-' : '+'} ${f.format(ov.consumptionCarryIn.abs())}',
-            color: ov.consumptionCarryIn >= 0 ? Design.gain : Design.loss),
+            color: ov.consumptionCarryIn >= 0 ? Design.income : Design.expense),
         DetailRow('本月已支出', '- ${f.format(ov.consumptionSpend)}',
-            color: Design.loss),
+            color: Design.expense),
         const SizedBox(height: 12),
         const DetailNote(
             '消费额度每月按比例自动入账，无需手动存钱；月末余额一半转入下月、一半回待支配，超支则全额结转扣减下月。'),
@@ -686,12 +712,13 @@ class _OverviewPageState extends State<OverviewPage>
         DetailRow(
             '继承',
             '${ov.cashPoolCarryIn < 0 ? '-' : '+'} ${f.format(ov.cashPoolCarryIn.abs())}',
-            color: ov.cashPoolCarryIn < 0 ? Design.loss : Design.gain),
+            color: ov.cashPoolCarryIn < 0 ? Design.expense : Design.income),
         DetailRow('本月收入', '+ ${f.format(ov.cashPoolIncomeMonth)}',
-            color: Design.gain),
+            color: Design.income),
         const DetailSectionTitle('已分配'),
         DetailRow('存钱', '- ${f.format(ov.cashPoolTransferMonth)}'),
-        DetailRow('支出', '- ${f.format(ov.cashPoolExpenseMonth)}'),
+        DetailRow('支出', '- ${f.format(ov.cashPoolExpenseMonth)}',
+            color: Design.expense),
         const SizedBox(height: 12),
         const DetailNote('分配进桶后的钱属于桶；花桶里的钱不会再扣减待支配。公积金有独立账户，不计入待支配。'),
       ],

@@ -1,3 +1,5 @@
+import '../design.dart';
+import '../glass.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -217,23 +219,36 @@ class _SecurityPageState extends State<SecurityPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('账号与安全')),
+      appBar: GlassAppBar(title: const Text('账号与安全')),
+      // 星夜玻璃：正文分组必须落在烟色玻璃卡片上，不能直接浮在星空里
       body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         children: [
-          ListTile(
-            leading: const Icon(Icons.badge),
-            title: const Text('编辑资料'),
-            subtitle: const Text('昵称、头像、邮箱、手机号'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: _editProfile,
+          GlassPanel(
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.badge),
+                  title: const Text('编辑资料'),
+                  subtitle: const Text('昵称、头像、邮箱、手机号'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: _editProfile,
+                ),
+                Divider(
+                    height: 1,
+                    indent: 16,
+                    endIndent: 16,
+                    color: Design.hairline(context)),
+                ListTile(
+                  leading: const Icon(Icons.password),
+                  title: const Text('修改密码'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: _changePassword,
+                ),
+              ],
+            ),
           ),
-          const Divider(),
-          ListTile(
-            leading: const Icon(Icons.password),
-            title: const Text('修改密码'),
-            onTap: _changePassword,
-          ),
-          const Divider(),
         ],
       ),
     );

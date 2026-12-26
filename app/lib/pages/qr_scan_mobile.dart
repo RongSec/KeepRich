@@ -1,3 +1,4 @@
+import '../glass.dart';
 import 'dart:convert';
 
 import 'package:device_info_plus/device_info_plus.dart';
@@ -273,7 +274,7 @@ class _QrScanPageState extends State<QrScanPage> {
 
     return Scaffold(
       backgroundColor: const Color(0xFF0A0A10),
-      appBar: AppBar(
+      appBar: GlassAppBar(
         backgroundColor: Colors.transparent,
         foregroundColor: AppTheme.text,
         title: const Text('扫描服务端二维码'),

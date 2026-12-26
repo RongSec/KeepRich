@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
+import 'package:flutter/foundation.dart' show debugPrint, kIsWeb, visibleForTesting;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -41,82 +41,50 @@ class ApiClient {
   static const _secure = FlutterSecureStorage(
       aOptions: AndroidOptions(encryptedSharedPreferences: true));
 
-  /// ---- token 落地存储 ----
+  /// 撤销 token 机制（用户口径：登录一次拿到 uid，之后只认 uid）。
   ///
-  /// 移动端用系统安全存储；Web 端 flutter_secure_storage 插件不可用
-  /// （read/write 会抛 MissingPluginException，曾把 bootstrap 打断，
-  /// 整个 Web 卡在开屏页进不了登录），改用 SharedPreferences。
-  Future<String?> _readStored(String key) async {
-    if (kIsWeb) {
-      final p = await SharedPreferences.getInstance();
-      return p.getString('tok_$key');
-    }
+  /// 这里只负责把旧版本遗留在安全存储 / SharedPreferences 的 token 清干净，
+  /// 新版本不再读写、不再刷新、也不再因为 token 过期而清身份。
+  Future<void> purgeLegacyTokens() async {
+    // SharedPreferences：旧版 Web 端 / 早期版本的残留（两种前缀都清）
     try {
-      return await _secure.read(key: key);
-    } catch (_) {
-      return null;
-    }
-  }
-
-  Future<void> _writeStored(String key, String value) async {
-    if (kIsWeb) {
       final p = await SharedPreferences.getInstance();
-      await p.setString('tok_$key', value);
-      return;
-    }
-    try {
-      await _secure.write(key: key, value: value);
+      for (final key in const [
+        'access_token',
+        'refresh_token',
+        'access_expire_at',
+        'tok_access_token',
+        'tok_refresh_token',
+        'tok_access_expire_at',
+      ]) {
+        await p.remove(key);
+      }
     } catch (_) {}
-  }
-
-  Future<void> _deleteStored(String key) async {
-    if (kIsWeb) {
-      final p = await SharedPreferences.getInstance();
-      await p.remove('tok_$key');
-      return;
+    if (kIsWeb) return;
+    // 安全存储：旧版 Android / iOS 的 token 落盘
+    for (final key in const [
+      'access_token',
+      'refresh_token',
+      'access_expire_at',
+    ]) {
+      try {
+        await _secure.delete(key: key);
+      } catch (_) {}
     }
-    try {
-      await _secure.delete(key: key);
-    } catch (_) {}
   }
 
   late Dio _dio;
 
-  /// 本地优先身份：uid 就是身份，不再依赖 token（token 仍兼容 Web/管理后台）
+  /// 本地优先身份：uid 就是唯一身份（登录一次拿到，长期有效），
+  /// 之后所有请求只带 `X-Finance-UID`。App 内已不再使用任何 token。
   int? _uid;
   int? get uid => _uid;
-  bool get hasIdentity => _uid != null || _accessToken != null;
+  bool get hasIdentity => _uid != null;
   static const String _kUid = 'fw_uid';
   /// 正在后台刷新的缓存 key，避免同一接口并发重复刷新
   final Set<String> _refreshing = {};
-  /// 广播节流：后台刷新触发页面重载，重载又触发刷新，防止循环
-  DateTime? _lastDataBroadcast;
   /// 缓存代次：写操作后 +1，旧代次的后台刷新不得回写缓存
   int _cacheGen = 0;
-  String? _accessToken;
-  String? _refreshToken;
-
-  /// access 的本地过期时刻（由 expiresIn 推算，仅用于前台恢复时提前刷新）。
-  DateTime? _accessExpireAt;
-  Future<String>? _refreshFuture;
-  bool _sessionExpiredNotified = false;
-
-  /// 登录/注册/刷新/设备登录自身的 401 是业务错误，绝不触发 refresh 或踢回登录页。
-  /// logout 同理：客户端主动结束会话时返回的 401 不该再弹一次「登录已失效」。
-  static const Set<String> _publicAuthPaths = <String>{
-    '/auth/login',
-    '/auth/register',
-    '/auth/refresh',
-    '/auth/device-login',
-    '/auth/logout',
-  };
-
-  bool _isPublicAuthPath(String path) {
-    for (final entry in _publicAuthPaths) {
-      if (path.contains(entry)) return true;
-    }
-    return false;
-  }
 
   static int _codeOf(dynamic body) {
     if (body is Map) {
@@ -127,21 +95,7 @@ class ApiClient {
     return 0;
   }
 
-  /// 401 code → 客户端会话失效原因（登录页据此选提示条与按钮文案）。
-  static String _reasonFromCode(int code) {
-    switch (code) {
-      case 40110:
-        return 'idle';
-      case 40111:
-        return 'revoked';
-      case 40112:
-        return 'device';
-      default:
-        return 'revoked';
-    }
-  }
-
-  /// 服务端地址变更后重建连接（保留 token）
+  /// 服务端地址变更后重建连接（保留 uid 身份）
   void rebuild() {
     _dio = _buildDio();
   }
@@ -157,17 +111,9 @@ class ApiClient {
     // 注意：这里必须用局部变量 dio，不能用 _dio（构造期 _dio 还没赋值）
     dio.interceptors.add(InterceptorsWrapper(
       onRequest: (options, handler) async {
-        // 记录本次请求实际使用的 token：401 回来时若它已不是当前 token，
-        // 说明期间已重新登录/刷新（如指纹登录换新会话），绝不能清掉新登录态。
-        options.extra['tokenUsed'] = _accessToken;
         if (_uid != null) {
-          // 本地优先身份：请求只带 X-Finance-UID，服务端按 uid 识别
+          // uid 就是身份：所有业务请求只带 X-Finance-UID，服务端按 uid 识别
           options.headers['X-Finance-UID'] = '$_uid';
-        } else if (_accessToken != null) {
-          options.headers['Authorization'] = 'Bearer $_accessToken';
-          // 云托管网关会用自家 JWT 覆盖 Authorization 头（实测确认），
-          // X-Finance-Token 是实测可透传的自定义头，后端优先从它取
-          options.headers['X-Finance-Token'] = _accessToken!;
         }
         // 云托管域名要求每个请求都带 sharecode，否则一律 403
         final code = AppConfig.shareCode;
@@ -196,23 +142,24 @@ class ApiClient {
         }
         handler.next(options);
       },
-      // 401 必须在 onResponse 里处理：BaseOptions 的 validateStatus 接受了 <500，
-      // Dio 会把 401 当成"成功响应"，onError 永远不会触发 —— 之前 refresh
-      // 一次都没发出过，token 过期后整屏只剩 "invalid or expired token"。
       onResponse: (resp, handler) async {
         decodeStringResponseBody(resp);
-        // 本地优先：成功的 GET 原始响应落缓存，页面下次可先显示缓存再后台同步
+        // 本地优先：成功的 GET 原始响应落缓存，页面下次可先显示缓存再后台同步。
+        // 只有内容真的变了才广播——数据到达即刻刷 UI，不用再等 3 秒节流窗口；
+        // 内容没变（绝大多数暖机请求）不广播，页面不重载，也不会形成刷新循环。
         final d = resp.data;
         if (resp.requestOptions.method == 'GET' &&
             d is Map &&
             _codeOf(d) == 0 &&
             !(resp.requestOptions.extra['bgRefresh'] == true &&
                 resp.requestOptions.extra['bgGen'] != _cacheGen)) {
-          unawaited(ApiCache.instance.write(
-            ApiCache.keyFor(
-                resp.requestOptions.path, resp.requestOptions.queryParameters),
-            Map<String, dynamic>.from(d),
-          ));
+          final key = ApiCache.keyFor(
+              resp.requestOptions.path, resp.requestOptions.queryParameters);
+          unawaited(ApiCache.instance
+              .write(key, Map<String, dynamic>.from(d))
+              .then((changed) {
+            if (changed) _broadcastDataChanged();
+          }));
         }
         // 写操作成功 → 广播数据变更，所有财务页面自动重载（无需手动刷新）
         if (resp.requestOptions.method != 'GET' &&
@@ -245,82 +192,7 @@ class ApiClient {
             LocalLedger.instance.upsertAll(list);
           }
         }
-        if (resp.statusCode != 401) {
-          handler.next(resp);
-          return;
-        }
-        // uid 身份模式不依赖会话/token，401 直接交给业务侧处理，不触发全局失效
-        if (_uid != null) {
-          handler.next(resp);
-          return;
-        }
-        final req = resp.requestOptions;
-        // 公开鉴权接口自身返回 401 时由调用方就地提示，不能触发全局失效。
-        if (_isPublicAuthPath(req.path)) {
-          handler.next(resp);
-          return;
-        }
-        // 陈旧 401：这条请求是用**旧 token** 发出去的，而此刻 token 已经换新
-        // （指纹登录 / 刷新成功）。正确做法是**用新 token 重发**，
-        // 不能把 401 透传给页面 —— 否则页面会停在「登录已失效」、
-        // 数据一片空白且不会自动重试（指纹登录后"什么都看不到"的根因）。
-        if (req.extra['tokenUsed'] != _accessToken) {
-          final current = _accessToken;
-          if (current == null ||
-              current.isEmpty ||
-              req.extra['retried'] == true) {
-            handler.next(resp);
-            return;
-          }
-          req.extra['retried'] = true;
-          req.extra['tokenUsed'] = current;
-          req.headers['Authorization'] = 'Bearer $current';
-          req.headers['X-Finance-Token'] = current;
-          try {
-            final clone = await dio.fetch(req);
-            handler.resolve(clone);
-            return;
-          } catch (_) {
-            handler.next(resp);
-            return;
-          }
-        }
-        final originalReason = _reasonFromCode(_codeOf(d));
-        String reason = originalReason;
-        // 并发场景共享同一个刷新 Future，避免 A 刷新时 B 把新 token 清掉
-        if (_refreshToken != null && req.extra['retried'] != true) {
-          final refreshed = await _refreshAccessToken();
-          if (refreshed.isEmpty) {
-            req.extra['retried'] = true;
-            req.headers['Authorization'] = 'Bearer $_accessToken';
-            // 云托管网关会覆盖 Authorization，业务后端优先读这个自定义头。
-            req.headers['X-Finance-Token'] = _accessToken ?? '';
-            try {
-              final clone = await dio.fetch(req);
-              handler.resolve(clone);
-              return;
-            } catch (_) {
-              // 重试失败则继续走下面的失效处理
-            }
-          } else if (originalReason != 'idle') {
-            // 闲置判定优先：首个业务 401 的 40110 已经把原因说清楚了。
-            // 服务端在标记闲置时会同时撤销会话，随后的 refresh 只会回
-            // 40111；若被它覆盖，登录页会错显红条而不是黄色闲置提示条。
-            reason = refreshed;
-          }
-        }
-        // 网络错误不清登录态、不跳登录页（设计 §E.6）。
-        if (reason == 'network') {
-          handler.next(resp);
-          return;
-        }
-        // access + refresh 都不可用：清登录态并跳回登录页
-        await clearPersisted();
-        clearTokens();
-        if (!_sessionExpiredNotified) {
-          _sessionExpiredNotified = true;
-          onSessionExpired?.call(reason);
-        }
+        // token 机制已撤销：401 一律交给业务侧就地处理，绝不全局清身份 / 踢回登录页。
         handler.next(resp);
       },
       onError: (e, handler) async {
@@ -348,6 +220,11 @@ class ApiClient {
               'message': '已离线保存，联网后自动同步',
               'data': <String, dynamic>{},
             },
+          ));
+          // 入队后 2 秒补发一次：不再干等 20 秒周期定时器
+          unawaited(Future<void>.delayed(
+            const Duration(seconds: 2),
+            () => syncPending(),
           ));
           return;
         }
@@ -444,28 +321,29 @@ class ApiClient {
   }
 
   Timer? _pendingBroadcast;
+  final List<int> _broadcastStamps = <int>[];
 
-  /// 节流广播（尾触发）：3 秒窗口内的多次刷新只广播一次，
-  /// 但窗口结束时会补发一次——此前窗口内被丢弃的广播会让页面永远停在旧数据。
+  /// 数据到达即广播：120ms 合并同一批并发响应（如暖机 14 个请求），
+  /// 合并窗一过立刻刷新 UI。以前 3 秒节流会让新数据最多晚 3 秒才上屏。
   void _broadcastDataChanged() {
-    final now = DateTime.now();
-    if (_lastDataBroadcast == null ||
-        now.difference(_lastDataBroadcast!) > const Duration(seconds: 3)) {
-      _lastDataBroadcast = now;
-      markDataChanged();
+    if (_pendingBroadcast != null) return;
+    // 熔断：3 秒内广播超过 8 次视为「读 → 广播 → 重读」抖动，直接丢弃本批广播，
+    // 防止任何服务端易变字段把全 App 拖进无限刷新循环。
+    final now = DateTime.now().millisecondsSinceEpoch;
+    _broadcastStamps.removeWhere((t) => now - t > 3000);
+    if (_broadcastStamps.length >= 8) {
+      debugPrint('[api] 广播过频，已熔断本批 data_changed（防止刷新循环）');
       return;
     }
-    if (_pendingBroadcast != null) return;
-    final wait =
-        const Duration(seconds: 3) - now.difference(_lastDataBroadcast!);
-    _pendingBroadcast = Timer(wait, () {
+    _pendingBroadcast = Timer(const Duration(milliseconds: 120), () {
       _pendingBroadcast = null;
-      _lastDataBroadcast = DateTime.now();
+      _broadcastStamps.add(DateTime.now().millisecondsSinceEpoch);
       markDataChanged();
     });
   }
 
-  /// 后台刷新缓存：不阻塞页面，成功后广播让页面自动更新
+  /// 后台刷新缓存：不阻塞页面。响应到达后由 onResponse 比对内容，
+  /// 只有内容变化才落盘并广播（见 onResponse 的 GET 分支）。
   Future<void> _backgroundRefresh(RequestOptions req, String key) async {
     if (_refreshing.contains(key)) return;
     _refreshing.add(key);
@@ -476,103 +354,11 @@ class ApiClient {
         'bgRefresh': true,
         'bgGen': gen,
       });
-      final resp = await _dio.fetch<dynamic>(bg);
-      if (resp.statusCode == 200 &&
-          resp.data is Map &&
-          _codeOf(resp.data) == 0) {
-        _broadcastDataChanged();
-      }
+      await _dio.fetch<dynamic>(bg);
     } catch (_) {
       // 离线时保持缓存，不报错、不清空页面
     } finally {
       _refreshing.remove(key);
-    }
-  }
-
-  /// 会话已失效（refresh 也失败）回调：由 AuthState 注册。
-  /// reason ∈ `idle` / `revoked` / `device`；登录页据此选提示条与按钮文案。
-  static void Function(String reason)? onSessionExpired;
-
-  void setTokens({String? access, String? refresh}) {
-    if (access != null) _accessToken = access;
-    if (refresh != null) _refreshToken = refresh;
-    _sessionExpiredNotified = false;
-  }
-
-  void clearTokens() {
-    _accessToken = null;
-    _refreshToken = null;
-    _accessExpireAt = null;
-  }
-
-  bool get hasToken => _accessToken != null;
-
-  /// 当前 access token（WS 握手等场景用）
-  String? get accessToken => _accessToken;
-
-  /// 用 refresh token 换取新 access token，返回值是失效原因（空串 = 成功）。
-  /// 并发调用共享同一个 Future，刷新过程中进来的请求会等它，而不是各自判定失败。
-  Future<String> _refreshAccessToken() {
-    return _refreshFuture ??= _doRefresh().whenComplete(() {
-      _refreshFuture = null;
-    });
-  }
-
-  /// 前台恢复 / 集成测试用：access 剩余不足 5 分钟时主动刷一次（§E.6）。
-  Future<String> refreshIfNeeded({bool force = false}) async {
-    if (_refreshToken == null || _refreshToken!.isEmpty) return 'revoked';
-    if (!force && _accessExpireAt != null) {
-      final left = _accessExpireAt!.difference(DateTime.now()).inSeconds;
-      if (left > 300) return '';
-    }
-    return _refreshAccessToken();
-  }
-
-  Future<String> _doRefresh() async {
-    try {
-      final sc = AppConfig.shareCode;
-      // Web 端 '/api' 是相对路径；裸 Dio 不走统一拦截器，这里补全 origin。
-      final configured = AppConfig.apiBaseUrl;
-      final base = configured.startsWith('http')
-          ? configured
-          : '${Uri.base.origin}$configured';
-      final r = await Dio(BaseOptions(
-        baseUrl: base,
-        connectTimeout: const Duration(seconds: 10),
-        receiveTimeout: const Duration(seconds: 15),
-        // 401 必须当响应处理，才能读到 40110 / 40111 的 code 分流。
-        validateStatus: (s) => s != null && s < 500,
-      )).post(
-        '/auth/refresh',
-        queryParameters:
-            (sc == null || sc.isEmpty) ? null : {'sharecode': sc},
-        data: {'refreshToken': _refreshToken},
-      );
-      decodeStringResponseBody(r);
-      final data = r.data as Map<String, dynamic>?;
-      if (r.statusCode == 401) return _reasonFromCode(_codeOf(data));
-      if (data != null && data['code'] == 0 && data['data'] != null) {
-        final d = data['data'] as Map<String, dynamic>;
-        final newAccess = d['accessToken'] as String?;
-        if (newAccess == null || newAccess.isEmpty) return 'revoked';
-        _accessToken = newAccess;
-        // 轮换红线：响应里的新 refreshToken 必须落盘，否则 120s 宽限一过
-        // 旧 refresh 判重放，用户杀进程重启就会被踢。
-        final newRefresh = d['refreshToken'] as String?;
-        if (newRefresh != null && newRefresh.isNotEmpty) {
-          _refreshToken = newRefresh;
-        }
-        final ttl = (d['expiresIn'] as num?)?.toInt() ?? 900;
-        _accessExpireAt =
-            DateTime.now().add(Duration(seconds: ttl > 0 ? ttl : 900));
-        _sessionExpiredNotified = false;
-        await persistTokens();
-        return '';
-      }
-      return 'revoked';
-    } catch (_) {
-      // 网络错误 / 超时：不清登录态，业务页自行重试。
-      return 'network';
     }
   }
 
@@ -594,61 +380,26 @@ class ApiClient {
     } catch (_) {}
   }
 
-  Future<void> loadTokens() async {
+  /// 仅清内存里的 uid（不动磁盘），用于测试里模拟「杀进程冷启动」。
+  @visibleForTesting
+  void dropIdentityInMemory() {
+    _uid = null;
+  }
+
+  /// 启动时只恢复 uid（登录一次得到的身份，永久有效），顺便清掉旧 token 残留。
+  Future<void> loadIdentity() async {
     try {
       final p = await SharedPreferences.getInstance();
       final savedUid = p.getInt(_kUid);
       if (savedUid != null && savedUid > 0) _uid = savedUid;
     } catch (_) {}
-    _accessToken = await _readStored('access_token');
-    _refreshToken = await _readStored('refresh_token');
-    final rawExpire = await _readStored('access_expire_at');
-    final millis = int.tryParse(rawExpire ?? '');
-    _accessExpireAt = millis == null
-        ? null
-        : DateTime.fromMillisecondsSinceEpoch(millis);
-    // 迁移：旧版本 token 存 SharedPreferences 的搬进安全存储
-    final p = await SharedPreferences.getInstance();
-    final legacyAccess = p.getString('access_token');
-    final legacyRefresh = p.getString('refresh_token');
-    if (legacyAccess != null || legacyRefresh != null) {
-      _accessToken ??= legacyAccess;
-      _refreshToken ??= legacyRefresh;
-      await persistTokens();
-      await p.remove('access_token');
-      await p.remove('refresh_token');
-    }
+    await purgeLegacyTokens();
   }
 
-  Future<void> persistTokens() async {
-    if (_accessToken != null) {
-      await _writeStored('access_token', _accessToken!);
-    }
-    if (_refreshToken != null) {
-      await _writeStored('refresh_token', _refreshToken!);
-    }
-    final expire = _accessExpireAt;
-    if (expire != null) {
-      await _writeStored(
-          'access_expire_at', expire.millisecondsSinceEpoch.toString());
-    }
-  }
-
+  /// 清掉本机身份（只在主动退出 / 切换账号 / 改密后调用）。
   Future<void> clearPersisted() async {
-    await _deleteStored('access_token');
-    await _deleteStored('refresh_token');
-    await _deleteStored('access_expire_at');
     await clearIdentity();
-  }
-
-  /// 登录/注册/设备登录成功后统一落盘（含 expiresIn 推算的过期时刻）。
-  Future<void> _applyLoginTokens(LoginResult result) async {
-    _accessToken = result.accessToken;
-    _refreshToken = result.refreshToken;
-    final ttl = result.expiresIn > 0 ? result.expiresIn : 900;
-    _accessExpireAt = DateTime.now().add(Duration(seconds: ttl));
-    _sessionExpiredNotified = false;
-    await persistTokens();
+    await purgeLegacyTokens();
   }
 
   /// 账号密码登录。`username` 仍是「用户名 或 邮箱」（老账号兼容）。
@@ -673,7 +424,7 @@ class ApiClient {
     final resp = ApiResponse.fromJson(r.data as Map<String, dynamic>,
         (d) => LoginResult.fromJson(d as Map<String, dynamic>));
     if (resp.ok && resp.data != null) {
-      await _applyLoginTokens(resp.data!);
+      await setIdentity(resp.data!.uid);
     }
     return resp;
   }
@@ -706,7 +457,7 @@ class ApiClient {
     final resp = ApiResponse.fromJson(r.data as Map<String, dynamic>,
         (d) => LoginResult.fromJson(d as Map<String, dynamic>));
     if (resp.ok && resp.data != null) {
-      await _applyLoginTokens(resp.data!);
+      await setIdentity(resp.data!.uid);
     }
     return resp;
   }
@@ -726,7 +477,7 @@ class ApiClient {
     final resp = ApiResponse.fromJson(r.data as Map<String, dynamic>,
         (d) => LoginResult.fromJson(d as Map<String, dynamic>));
     if (resp.ok && resp.data != null) {
-      await _applyLoginTokens(resp.data!);
+      await setIdentity(resp.data!.uid);
     }
     return resp;
   }

@@ -150,8 +150,7 @@ void main() {
       await AppConfig.init();
       await AppConfig.setServerHost('http://127.0.0.1:${server.port}');
       ApiClient.instance.rebuild();
-      ApiClient.instance
-          .setTokens(access: 'fake-access', refresh: 'fake-refresh');
+      await ApiClient.instance.setIdentity(1);
     });
 
     tearDown(() async {

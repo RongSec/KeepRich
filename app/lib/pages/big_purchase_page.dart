@@ -1,7 +1,9 @@
+import '../glass.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
+import '../design.dart';
 import '../models.dart';
 import '../services/api.dart';
 import '../services/data_bus.dart';
@@ -193,65 +195,93 @@ class _BigPurchasePageState extends State<BigPurchasePage> {
   }
 
   @override
+  @override
   Widget build(BuildContext context) {
     final f = NumberFormat('#,##0.00');
     return Scaffold(
-      appBar: AppBar(title: const Text('大件购买规划')),
+      appBar: GlassAppBar(title: const Text('大件购买规划')),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : Column(
               children: [
                 Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: SegmentedButton<String>(
-                    segments: const [
-                      ButtonSegment(value: 'family', label: Text('家庭')),
-                    ButtonSegment(value: 'personal', label: Text('个人'))
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 2),
+                  child: Row(
+                    children: [
+                      GlassScopeToggle(
+                        scope: _scope,
+                        onChanged: (v) {
+                          if (v == _scope) return;
+                          setState(() => _scope = v);
+                          _load();
+                        },
+                      ),
                     ],
-                    selected: {_scope},
-                    onSelectionChanged: (s) {
-                      setState(() => _scope = s.first);
-                      _load();
-                    },
                   ),
                 ),
                 Expanded(
                   child: _list.isEmpty
-                      ? const Center(child: Text('暂无规划，点击右下角添加'))
+                      ? _empty(context)
                       : ListView.separated(
+                          padding: const EdgeInsets.fromLTRB(16, 10, 16, 104),
                           itemCount: _list.length,
-                          separatorBuilder: (_, __) => const Divider(height: 1),
+                          separatorBuilder: (_, __) =>
+                              const SizedBox(height: 10),
                           itemBuilder: (ctx, i) {
                             final p = _list[i];
-                            return ListTile(
-                              leading:
-                                  CircleAvatar(child: Text('${p.priority}')),
-                              title: Text(p.name),
-                              subtitle: Text(
-                                  '${f.format(p.price)} 元${p.achieved ? " · 已达成" : ""}'),
-                              trailing: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  IconButton(
-                                    icon: const Icon(Icons.edit, size: 20),
-                                    tooltip: '编辑',
-                                    onPressed: () => _showForm(initial: p),
+                            return StaggeredAppear(
+                              index: i,
+                              child: GlassPanel(
+                                padding: EdgeInsets.zero,
+                                child: ListTile(
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(
+                                        Glass.radiusPanel),
                                   ),
-                                  IconButton(
-                                    icon: const Icon(Icons.delete_outline,
-                                        size: 20, color: Colors.redAccent),
-                                    tooltip: '删除',
-                                    onPressed: () => _delete(p),
+                                  leading: CircleAvatar(
+                                    backgroundColor: const Color(0xFF1476E8)
+                                        .withValues(alpha: 0.20),
+                                    foregroundColor: const Color(0xFF7CC0FF),
+                                    child: Text('${p.priority}',
+                                        style: const TextStyle(
+                                            fontWeight: FontWeight.w700)),
                                   ),
-                                  Icon(
-                                    p.achieved
-                                        ? Icons.check_circle
-                                        : Icons.flag,
-                                    color: p.achieved ? Colors.green : null,
+                                  title: Text(p.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: Design.body(context)),
+                                  subtitle: Text(
+                                      '${f.format(p.price)} 元${p.achieved ? " · 已达成" : ""}',
+                                      style: Design.caption(context)),
+                                  trailing: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      IconButton(
+                                        icon: const Icon(Icons.edit_outlined,
+                                            size: 20),
+                                        tooltip: '编辑',
+                                        onPressed: () => _showForm(initial: p),
+                                      ),
+                                      IconButton(
+                                        icon: const Icon(Icons.delete_outline,
+                                            size: 20, color: Design.gain),
+                                        tooltip: '删除',
+                                        onPressed: () => _delete(p),
+                                      ),
+                                      Icon(
+                                        p.achieved
+                                            ? Icons.check_circle
+                                            : Icons.flag,
+                                        size: 20,
+                                        color: p.achieved
+                                            ? Design.income
+                                            : Design.secondaryText(context),
+                                      ),
+                                    ],
                                   ),
-                                ],
+                                  onTap: () => _showForm(initial: p),
+                                ),
                               ),
-                              onTap: () => _showForm(initial: p),
                             );
                           },
                         ),
@@ -262,6 +292,48 @@ class _BigPurchasePageState extends State<BigPurchasePage> {
         onPressed: () => _showForm(),
         icon: const Icon(Icons.add),
         label: const Text('新增'),
+      ),
+    );
+  }
+
+  Widget _empty(BuildContext context) {
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: GlassPanel(
+          padding: const EdgeInsets.fromLTRB(28, 30, 28, 28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 66,
+                height: 66,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Design.gold.withValues(alpha: 0.12),
+                  border: Border.all(
+                      color: Design.gold.withValues(alpha: 0.35), width: 0.8),
+                ),
+                child: const Icon(Icons.savings_outlined,
+                    color: Design.gold, size: 30),
+              ),
+              const SizedBox(height: 16),
+              Text('还没有大件购买规划',
+                  style: Design.title(context).copyWith(fontSize: 19)),
+              const SizedBox(height: 8),
+              Text('把想买的大件拆成计划，按月看看要存多久',
+                  textAlign: TextAlign.center,
+                  style: Design.body(context).copyWith(
+                      fontSize: 14, color: Design.secondaryText(context))),
+              const SizedBox(height: 20),
+              FilledButton.icon(
+                onPressed: () => _showForm(),
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text('新增规划'),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

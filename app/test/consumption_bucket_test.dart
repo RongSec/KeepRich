@@ -165,8 +165,7 @@ void main() {
       await AppConfig.init();
       await AppConfig.setServerHost('http://127.0.0.1:${server.port}');
       ApiClient.instance.rebuild();
-      ApiClient.instance
-          .setTokens(access: 'fake-access', refresh: 'fake-refresh');
+      await ApiClient.instance.setIdentity(1);
     });
 
     tearDown(() async {
@@ -227,7 +226,7 @@ void main() {
       await _settle(tester);
 
       // 切到存钱 tab，打开记账表单
-      await tester.tap(find.widgetWithText(InkWell, '存钱'));
+      await tester.tap(find.text('存钱'));
       await _settle(tester);
       await tester.tap(find.byType(FloatingActionButton));
       await _settle(tester);

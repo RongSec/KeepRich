@@ -1,3 +1,4 @@
+import '../glass.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -73,10 +74,10 @@ class _BookkeepingPageState extends State<BookkeepingPage> {
   /// 选了成员后，后端用 memberUid 只返回该成员的个人账单。
   int? _memberUid;
 
-  // 国内习惯：收入红、支出绿、存钱蓝
+  // 用户口径：收入绿、支出红、存钱蓝
   static const Map<String, Color> _typeColors = {
-    TxType.income: Design.gain,
-    TxType.expense: Design.loss,
+    TxType.income: Design.income,
+    TxType.expense: Design.expense,
     TxType.transfer: Design.blue,
   };
 
@@ -190,9 +191,10 @@ class _BookkeepingPageState extends State<BookkeepingPage> {
   }
 
   Future<void> _add(String type) async {
-    final created = await showModalBottomSheet<bool>(
-      context: context,
+    final created = await showGlassSheet<bool>(
+      context,
       isScrollControlled: true,
+      handle: false,
       builder: (_) =>
           _AddTxSheet(scope: _scope, type: type, currentUid: _currentUid),
     );
@@ -208,15 +210,23 @@ class _BookkeepingPageState extends State<BookkeepingPage> {
     final selectedList = _list.where((t) => t.type == selectedType).toList();
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: GlassAppBar(
         titleSpacing: 16,
-        title: Row(children: [
-          const Text('记账'),
-          const SizedBox(width: 12),
-          // 个人/家庭选择：与标题同行（对齐其它页面）
-          Expanded(child: _scopeSelector()),
-        ]),
+        title: const Text('记账'),
         actions: [
+          // 个人/家庭：紧凑玻璃分段（与总览/未来页同一套控件）
+          GlassScopeToggle(
+            scope: _scope,
+            onChanged: (v) {
+              setState(() {
+                _scope = v;
+                if (_scope != 'family') _memberUid = null;
+              });
+              _load();
+              _loadMembers();
+            },
+          ),
+          const SizedBox(width: 4),
           IconButton(
               icon: const Icon(Icons.filter_list),
               tooltip: '筛选',
@@ -276,103 +286,11 @@ class _BookkeepingPageState extends State<BookkeepingPage> {
       floatingActionButton: FloatingActionButton(
         onPressed: () => _add(_tabType),
         tooltip: '记一笔',
-        child: const Icon(Icons.add),
-      ),
-      // 底部 1 行 3 列导航栏
-      bottomNavigationBar: _buildBottomNav(),
-    );
-  }
-
-  /// 个人 / 家庭 范围选择（与标题同行）；家庭时展开成员下拉
-  Widget _scopeSelector() {
-    // 只保留 个人/家庭 分段；「查看整个家庭/某成员」已并入筛选面板
-    return SegmentedButton<String>(
-      showSelectedIcon: false,
-      style: const ButtonStyle(
-        visualDensity: VisualDensity.compact,
-        padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 12)),
-        textStyle: WidgetStatePropertyAll(
-            TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-      ),
-      segments: const [
-        ButtonSegment(value: 'family', label: Text('家庭')),
-        ButtonSegment(value: 'personal', label: Text('个人')),
-      ],
-      selected: {_scope},
-      onSelectionChanged: (s) {
-        setState(() {
-          _scope = s.first;
-          if (_scope != 'family') _memberUid = null;
-        });
-        _load();
-        _loadMembers();
-      },
-    );
-  }
-
-  // 底部 1 行 3 列导航栏
-  Widget _buildBottomNav() {
-    // 不套 SafeArea：此栏并非贴在屏幕物理底部（下面还有主导航），
-    // SafeArea 会误加手势区 padding 制造缝隙露出深色背景
-    return Container(
-        decoration: BoxDecoration(
-          color: AppTheme.navBg,
-          border: Border(top: BorderSide(color: AppTheme.navBorder, width: 1)),
-        ),
-        child: Row(children: [
-          // 与账单列表同一套语义色：收入红、支出绿、存钱蓝
-          _navItem(TxType.income, Design.gain, Icons.south_west, '收入'),
-          _navItem(TxType.expense, Design.loss, Icons.north_east, '支出'),
-          _navItem(TxType.transfer, Design.blue, Icons.savings, '存钱'),
-        ]),
-    );
-  }
-
-  // 单个 nav 单元格：颜色 + 图标 + 名称，激活态有顶部 3px 色条
-  Widget _navItem(String type, Color color, IconData icon, String label) {
-    final selected = _tabType == type;
-    return Expanded(
-      child: InkWell(
-        onTap: () {
-          if (_tabType == type) return;
-          setState(() {
-            _tabType = type;
-            _category = null; // 切换 tab 清空分类筛选
-          });
-          // 换页签必须重新拉这一类的账单，否则列表还停在上一个类型
-          // （表现为「暂无记录」，得手动下拉才出来）
-          _load(reset: true);
-        },
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                height: 3,
-                width: 32,
-                decoration: BoxDecoration(
-                  color: selected ? color : Colors.transparent,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              const SizedBox(height: 4),
-              Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                Icon(icon,
-                    color: selected ? color : AppTheme.textDim, size: 18),
-                const SizedBox(width: 4),
-                Text(
-                  label,
-                  style: TextStyle(
-                    color: selected ? color : AppTheme.textDim,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                    fontSize: 13,
-                  ),
-                ),
-              ]),
-            ],
-          ),
-        ),
+        backgroundColor: const Color(0xFF1476E8),
+        foregroundColor: Colors.white,
+        elevation: 6,
+        shape: const CircleBorder(),
+        child: const Icon(Icons.add, size: 26),
       ),
     );
   }
@@ -489,76 +407,134 @@ class _BookkeepingPageState extends State<BookkeepingPage> {
   // 按 type 分组显示（已改为底部 tab 栏）
   // _groupedList / _divider / _moduleHeader 已废弃
 
+  /// 切换当前账单类型（收入 / 支出 / 存钱）。顶部统计卡的三格本身就是 tab。
+  void _selectTab(String type) {
+    if (_tabType == type) return;
+    setState(() {
+      _tabType = type;
+      _category = null; // 切换 tab 清空分类筛选
+    });
+    // 换页签必须重新拉这一类的账单，否则列表还停在上一个类型
+    _load(reset: true);
+  }
+
+  /// 顶部统计卡 = 三格可点的类型切换（收入 / 支出 / 存钱）+ 日期范围 / 条数。
+  /// 原来的底部二级导航条已并入这里：少一条和悬浮底栏打架的「双层底栏」。
   Widget _statsBar() {
     final f = NumberFormat('#,##0.00');
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: Design.panel(context),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-            color: Design.hairline(context), width: 0.6),
-      ),
-      child: Column(
-        children: [
-          Row(children: [
-            Expanded(
-                child: _statItem('收入', f.format(_sumIncome), Design.gain,
-                    Icons.south_west)),
-            Container(
-                width: 1,
-                height: 32,
-                color: Design.hairline(context)),
-            Expanded(
-                child: _statItem('支出', f.format(_sumExpense), Design.loss,
-                    Icons.north_east)),
-            Container(
-                width: 1,
-                height: 32,
-                color: Design.hairline(context)),
-            Expanded(
-                child: _statItem('存钱', f.format(_sumTransfer), Design.blue,
-                    Icons.savings)),
-          ]),
-          const SizedBox(height: 4),
-          Row(children: [
-            Icon(Icons.event, size: 14, color: AppTheme.textDim),
-            const SizedBox(width: 4),
-            Text(_filterLabel,
-                style: TextStyle(fontSize: 12, color: AppTheme.textDim)),
-            const Spacer(),
-            Text('共 $_total 条',
-                style: TextStyle(fontSize: 12, color: AppTheme.textDim)),
-          ]),
-        ],
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
+      child: GlassPanel(
+        padding: const EdgeInsets.fromLTRB(6, 8, 6, 10),
+        child: Column(
+          children: [
+            Row(children: [
+              Expanded(
+                  child: _statTab(TxType.income, '收入', f.format(_sumIncome),
+                      Design.income, Icons.south_west)),
+              const SizedBox(width: 4),
+              Expanded(
+                  child: _statTab(TxType.expense, '支出', f.format(_sumExpense),
+                      Design.expense, Icons.north_east)),
+              const SizedBox(width: 4),
+              Expanded(
+                  child: _statTab(TxType.transfer, '存钱', f.format(_sumTransfer),
+                      Design.blue, Icons.savings)),
+            ]),
+            const SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Row(children: [
+                Icon(Icons.event, size: 14, color: Glass.dimTextOf(context)),
+                const SizedBox(width: 4),
+                Text(_filterLabel,
+                    style: TextStyle(
+                        fontSize: 12, color: Glass.dimTextOf(context))),
+                const Spacer(),
+                Text('共 $_total 条',
+                    style: TextStyle(
+                        fontSize: 12, color: Glass.dimTextOf(context))),
+              ]),
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _statItem(String label, String value, Color color, IconData icon) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Icon(icon, size: 14, color: color),
-          const SizedBox(width: 4),
-          Text(label, style: TextStyle(fontSize: 12, color: color)),
-        ]),
-        const SizedBox(height: 2),
-        FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(value,
-                style: TextStyle(
-                    fontSize: 16, fontWeight: FontWeight.w700, color: color))),
-      ],
+  Widget _statTab(
+      String type, String label, String value, Color color, IconData icon) {
+    final selected = _tabType == type;
+    return PressableScale(
+      onTap: () => _selectTab(type),
+      scale: 0.96,
+      child: Semantics(
+        button: true,
+        selected: selected,
+        label: '$label，点按查看$label账单',
+        child: AnimatedContainer(
+          duration: Motion.of(context, Motion.base),
+          curve: Motion.standard,
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            gradient: selected
+                ? LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      color.withValues(alpha: 0.20),
+                      color.withValues(alpha: 0.07),
+                    ],
+                  )
+                : null,
+            border: Border.all(
+              color: selected
+                  ? color.withValues(alpha: 0.42)
+                  : Colors.transparent,
+              width: 0.8,
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Icon(icon,
+                    size: 14,
+                    color: selected ? color : Glass.dimTextOf(context)),
+                const SizedBox(width: 4),
+                Text(label,
+                    style: TextStyle(
+                        fontSize: 12,
+                        fontWeight:
+                            selected ? FontWeight.w700 : FontWeight.w500,
+                        color: selected ? color : Glass.dimTextOf(context))),
+              ]),
+              const SizedBox(height: 3),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(value,
+                    style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        // 三格数字常显各自语义色（收入绿/支出红/存钱蓝），
+                        // 选中态再加底色 + 描边 + 图标标签高亮
+                        color: selected
+                            ? color
+                            : color.withValues(alpha: 0.82))),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
   void _showFilter() {
-    showModalBottomSheet(
-      context: context,
+    showGlassSheet<void>(
+      context,
       isScrollControlled: true,
+      handle: false,
       builder: (_) {
         return _FilterSheet(
           currentType: _tabType,
@@ -588,9 +564,10 @@ class _BookkeepingPageState extends State<BookkeepingPage> {
   }
 
   Future<void> _editTx(TxRecord tx) async {
-    final updated = await showModalBottomSheet<bool>(
-      context: context,
+    final updated = await showGlassSheet<bool>(
+      context,
       isScrollControlled: true,
+      handle: false,
       builder: (_) => _AddTxSheet(
           scope: _scope, type: tx.type, currentUid: _currentUid, existing: tx),
     );

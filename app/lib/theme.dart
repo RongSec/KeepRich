@@ -62,6 +62,8 @@ class AppTheme {
       ? const Color(0x545458)
       : const Color(0xFF3C3C432E);
 
+  /// 页面底：深色透明让星空透出（星夜玻璃世界），浅色保持 grouped 纸白
+  static Color get scaffoldBg => _isDark ? Colors.transparent : bg;
   static Color get navBg =>
       _isDark ? const Color(0xF21C1C1E) : const Color(0xF7FFFFFF);
   static Color get navBorder =>
@@ -150,8 +152,9 @@ class AppTheme {
       useMaterial3: true,
       brightness: brightness,
       visualDensity: VisualDensity.adaptivePlatformDensity,
-      scaffoldBackgroundColor: grouped,
-      canvasColor: grouped,
+      // 深色：透明，露出最底层的静态金色星空；浅色：纸白
+      scaffoldBackgroundColor: dark ? Colors.transparent : grouped,
+      canvasColor: dark ? Colors.transparent : grouped,
     );
 
     return base.copyWith(
@@ -161,10 +164,11 @@ class AppTheme {
       ),
       iconTheme: IconThemeData(color: dim, size: 22),
       appBarTheme: AppBarTheme(
-        backgroundColor: grouped.withValues(alpha: 0.92),
+        // 兜底：App 内页面用 GlassAppBar（真磨砂）；这里给默认 AppBar 半透底
+        backgroundColor: dark ? const Color(0x8F0E0E16) : const Color(0xB8F4F4F8),
         surfaceTintColor: Colors.transparent,
         foregroundColor: fg,
-        scrolledUnderElevation: 0.5,
+        scrolledUnderElevation: 0,
         elevation: 0,
         centerTitle: false,
         titleTextStyle: GoogleFonts.notoSansSc(
@@ -175,35 +179,40 @@ class AppTheme {
         systemOverlayStyle: SystemUiOverlayStyle(
           statusBarBrightness: dark ? Brightness.dark : Brightness.light,
           statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
-          systemNavigationBarColor: grouped,
+          systemNavigationBarColor: dark ? const Color(0xFF0A0A10) : grouped,
           systemNavigationBarIconBrightness:
               dark ? Brightness.light : Brightness.dark,
         ),
       ),
       cardTheme: CardThemeData(
         elevation: 0,
-        color: card,
+        // 烟色玻璃：深色半透（星空隐约透出），浅色纸白
+        color: dark ? const Color(0xB8141420) : card,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(radiusCard),
-          side: BorderSide(color: separator.withValues(alpha: 0.35), width: 0.5),
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(
+              color: dark ? const Color(0x24FFFFFF) : separator.withValues(alpha: 0.35),
+              width: 0.8),
         ),
         margin: EdgeInsets.zero,
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: card,
+        backgroundColor: dark ? const Color(0xF214141C) : card,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         titleTextStyle: GoogleFonts.notoSansSc(
           color: fg, fontSize: 20, fontWeight: FontWeight.w600),
         contentTextStyle: GoogleFonts.notoSansSc(color: dim, fontSize: 15),
       ),
       bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: card,
+        backgroundColor: dark ? const Color(0xF014141C) : card,
         surfaceTintColor: Colors.transparent,
-        modalBackgroundColor: card,
+        modalBackgroundColor: dark ? const Color(0xF014141C) : card,
+        elevation: 0,
+        modalElevation: 0,
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
         ),
       ),
       dividerTheme: DividerThemeData(color: separator, thickness: 0.5, space: 1),

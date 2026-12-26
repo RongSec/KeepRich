@@ -71,6 +71,24 @@ func (h *WSHub) Unregister(uid uint64, client *wsClient) {
 	client.close()
 }
 
+// enqueue 把已序列化消息非阻塞写入某连接的队列；队列满则丢弃最旧一条再入队，
+// 防止慢客户端阻塞全站。
+func enqueue(c *wsClient, data []byte) {
+	defer func() { _ = recover() }() // 连接刚被 close 时 channel 已关闭，丢弃即可
+	select {
+	case c.send <- data:
+	default:
+		select {
+		case <-c.send:
+		default:
+		}
+		select {
+		case c.send <- data:
+		default:
+		}
+	}
+}
+
 // Push 推送消息到该用户的所有连接（非阻塞入队，队列满则丢弃最旧）
 func (h *WSHub) Push(uid uint64, payload interface{}) {
 	h.mu.RLock()
@@ -89,19 +107,30 @@ func (h *WSHub) Push(uid uint64, payload interface{}) {
 		return
 	}
 	for _, c := range clients {
-		select {
-		case c.send <- data:
-		default:
-			// 队列满：丢弃最旧一条再入队，防止慢客户端阻塞全站
-			select {
-			case <-c.send:
-			default:
-			}
-			select {
-			case c.send <- data:
-			default:
-			}
+		enqueue(c, data)
+	}
+}
+
+// Broadcast 向所有在线连接（跨 uid）推送同一消息。
+// 用于 data_changed：任一设备写入成功后通知其它设备立刻重拉，跨设备同步不再等轮询。
+func (h *WSHub) Broadcast(payload interface{}) {
+	h.mu.RLock()
+	clients := make([]*wsClient, 0, 8)
+	for _, conns := range h.clients {
+		for c := range conns {
+			clients = append(clients, c)
 		}
+	}
+	h.mu.RUnlock()
+	if len(clients) == 0 {
+		return
+	}
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return
+	}
+	for _, c := range clients {
+		enqueue(c, data)
 	}
 }
 

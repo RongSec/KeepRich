@@ -3,8 +3,10 @@ package cloudsync
 import (
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/yourname/family-finance/backend/internal/services"
 )
 
 // excludedWritePushPaths 写操作里**完全不触发**快照推送的路径前缀。
@@ -39,9 +41,6 @@ func (m *Manager) Middleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Next()
 
-		if !m.Enabled() {
-			return
-		}
 		switch c.Request.Method {
 		case http.MethodGet, http.MethodHead, http.MethodOptions:
 			return
@@ -57,6 +56,16 @@ func (m *Manager) Middleware() gin.HandlerFunc {
 			if strings.HasPrefix(path, p) {
 				return
 			}
+		}
+		// 有业务写入成功：立刻通过 WebSocket 通知所有在线设备「数据变了」。
+		// 客户端收到 type=data_changed 后 markDataChanged() 重拉当前页，
+		// 跨设备同步从「等轮询 / 等节流」变成近实时；与云同步开关无关，本地部署同样生效。
+		services.Hub.Broadcast(map[string]interface{}{
+			"type": "data_changed",
+			"ts":   time.Now().Unix(),
+		})
+		if !m.Enabled() {
+			return
 		}
 		normalized := strings.TrimSuffix(path, "/")
 		for _, p := range softWritePushPaths {

@@ -1,3 +1,5 @@
+import '../glass.dart';
+import '../design.dart';
 import 'package:flutter/material.dart';
 
 import 'package:intl/intl.dart';
@@ -162,7 +164,7 @@ class _DevicesPageState extends State<DevicesPage> {
   Widget build(BuildContext context) {
     final others = _items.where((e) => !e.current).length;
     return Scaffold(
-      appBar: AppBar(
+      appBar: GlassAppBar(
         title: const Text('已登录设备'),
         actions: [
           IconButton(
@@ -190,10 +192,24 @@ class _DevicesPageState extends State<DevicesPage> {
                       ),
                       if (_items.isEmpty)
                         Padding(
-                          padding: EdgeInsets.only(top: 48),
-                          child: Center(
-                            child: Text('暂无其他登录设备',
-                                style: TextStyle(color: AppTheme.textDim)),
+                          padding: const EdgeInsets.only(top: 32),
+                          child: GlassPanel(
+                            padding: const EdgeInsets.symmetric(
+                                vertical: 26, horizontal: 16),
+                            child: Column(
+                              children: [
+                                Icon(Icons.devices_other,
+                                    size: 32,
+                                    color: Design.secondaryText(context)),
+                                const SizedBox(height: 10),
+                                Text('暂无其他登录设备',
+                                    style: Design.body(context)
+                                        .copyWith(fontSize: 14)),
+                                const SizedBox(height: 4),
+                                Text('这台设备是你当前唯一的登录设备',
+                                    style: Design.caption(context)),
+                              ],
+                            ),
                           ),
                         ),
                       ..._items.map(_deviceTile),

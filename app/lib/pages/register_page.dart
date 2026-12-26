@@ -1,3 +1,4 @@
+import '../glass.dart';
 import 'dart:async';
 import 'dart:ui';
 
@@ -232,7 +233,7 @@ class _RegisterPageState extends State<RegisterPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.transparent,
-      appBar: AppBar(
+      appBar: GlassAppBar(
         backgroundColor: Colors.transparent,
         foregroundColor: AppTheme.text,
         elevation: 0,
@@ -244,26 +245,19 @@ class _RegisterPageState extends State<RegisterPage> {
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 460),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(26),
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                  child: Container(
-                    padding: const EdgeInsets.fromLTRB(22, 22, 22, 18),
-                    decoration: BoxDecoration(
-                      color: const Color(0xB30E0E14),
-                      borderRadius: BorderRadius.circular(26),
-                      border: Border.all(
-                          color: AppTheme.gold.withValues(alpha: 0.22)),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.55),
-                          blurRadius: 40,
-                          offset: const Offset(0, 14),
-                        ),
-                      ],
-                    ),
-                    child: Form(
+              child: FrostedGlass(
+                strong: true,
+                borderRadius: const BorderRadius.all(Radius.circular(26)),
+                padding: const EdgeInsets.fromLTRB(22, 22, 22, 18),
+                tint: const Color(0xC70E0E14),
+                shadows: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.55),
+                    blurRadius: 40,
+                    offset: const Offset(0, 14),
+                  ),
+                ],
+                child: Form(
                       key: _formKey,
                       autovalidateMode: AutovalidateMode.onUserInteraction,
                       child: Column(
@@ -404,8 +398,6 @@ class _RegisterPageState extends State<RegisterPage> {
                       ),
                     ),
                   ),
-                ),
-              ),
             ),
           ),
         ),

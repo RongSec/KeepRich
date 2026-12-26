@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../design.dart';
+import '../glass.dart';
 
 /// 自定义时间范围选择：底部卡片 + 三列滚轮（年 / 月 / 日）+ 取消/确定。
 /// 参考用户手机自带记账 App 的「选择时间」样式：深色面板、大标题、
@@ -14,10 +15,11 @@ class DateRangeSheet extends StatefulWidget {
 
   static Future<DateTimeRange?> show(BuildContext context,
       {DateTime? start, DateTime? end}) {
-    return showModalBottomSheet<DateTimeRange>(
-      context: context,
-      backgroundColor: Colors.transparent,
+    // 玻璃底部弹层：真磨砂 + 顶部圆角（把手在 DateRangeSheet 内部）
+    return showGlassSheet<DateTimeRange>(
+      context,
       isScrollControlled: true,
+      handle: false,
       builder: (_) => DateRangeSheet(start: start, end: end),
     );
   }
@@ -70,10 +72,7 @@ class _DateRangeSheetState extends State<DateRangeSheet> {
     final day = d > days.length ? days.length : d;
 
     return Container(
-      decoration: BoxDecoration(
-        color: Design.panel(context),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-      ),
+      decoration: const BoxDecoration(color: Colors.transparent),
       padding: const EdgeInsets.only(top: 10, bottom: 16),
       child: SafeArea(
         top: false,

@@ -11,13 +11,14 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// v0.5.0 App 侧端到端契约验收（需要本地后端）：
+/// v1.2.0 App 侧端到端契约验收（需要本地后端）：
 ///   cd backend && APP_PORT=28083 CLOUD_SYNC_ENABLED=false SQLITE_PATH=/tmp/kr_e2e.db \
 ///       go run -tags sqlite .
 ///   cd app && KEEPRICH_E2E=1 env -u HTTP_PROXY -u HTTPS_PROXY flutter test --no-pub test/e2e_contract_test.dart
 ///
-/// 覆盖：邀请码注册 → 直接进概览 → 设备列表 → 退出 → 账号卡 → 密码/设备凭据登录
-/// → 切换用户 → access 自动 refresh 且**新 refreshToken 落盘** → 冷启动恢复。
+/// 覆盖：管理员 uid 身份生成邀请码 → 邀请码注册 → 拿到 uid 直接进业务 →
+/// 不落任何 token → 冷启动只凭 uid 恢复 → AuthState bootstrap 免登录进壳 →
+/// 账号卡一键进入 → 改密后本地回到登录页、新密码再用 uid 登录。
 /// flutter_test 默认把全部 HttpClient 请求变成 400；本用例要打真实本地后端，
 /// 用基类实现（返回真实 _HttpClient）覆盖掉全局 Mock。
 class _RealHttpOverrides extends HttpOverrides {}
@@ -28,7 +29,7 @@ void main() {
   const base = 'http://127.0.0.1:28083';
 
   test(
-    'v0.5.0 全链路契约：注册 / 账号卡 / 设备凭据 / refresh 轮换落盘',
+    'v1.2.0 全链路契约：登录一次拿 uid，之后只凭 uid 同步（无 token）',
     () async {
       TestWidgetsFlutterBinding.ensureInitialized();
       HttpOverrides.global = _RealHttpOverrides();
@@ -38,15 +39,13 @@ void main() {
       await AppConfig.init();
       await AppConfig.setServerHost(base);
       ApiClient.instance.rebuild();
-      ApiClient.instance.clearTokens();
       await ApiClient.instance.clearPersisted();
-      await ApiClient.instance.loadTokens();
 
       final did = await DeviceIdentity.id();
       final dname = await DeviceIdentity.name();
       const dplatform = 'android';
 
-      // ---- 0. 管理员登录 + 生成邀请码（仅测试用裸 Dio，App 业务代码零 invite 入口）----
+      // ---- 0. 管理员登录（uid 身份）+ 生成邀请码：裸 Dio 同样只用 X-Finance-UID ----
       final admin = await ApiClient.instance.login(
         'admin',
         'admin123456',
@@ -55,9 +54,11 @@ void main() {
         platform: dplatform,
       );
       expect(admin.ok, isTrue, reason: admin.message);
+      final adminUid = admin.data!.uid;
+      expect(ApiClient.instance.uid, adminUid, reason: '登录成功即写入 uid 身份');
       final adminDio = Dio(BaseOptions(
         baseUrl: '$base/api',
-        headers: <String, dynamic>{'X-Finance-Token': admin.data!.accessToken},
+        headers: <String, dynamic>{'X-Finance-UID': '$adminUid'},
       ));
       final gen = await adminDio.post('/admin/invite-codes',
           data: <String, dynamic>{
@@ -71,7 +72,7 @@ void main() {
           gen.data['data']['codes'][0]['code'] as String;
       expect(inviteCode.length, 8);
 
-      // ---- 1. 邀请码注册 → 200 直接下发 token（注册即登录）----
+      // ---- 1. 邀请码注册 → 直接拿到 uid（注册即登录）----
       final username =
           'e2e${DateTime.now().millisecondsSinceEpoch % 1000000}';
       final reg = await ApiClient.instance.register(
@@ -86,34 +87,39 @@ void main() {
         platform: dplatform,
       );
       expect(reg.ok, isTrue, reason: reg.message);
-      expect(reg.data!.sessionId, isNotEmpty);
-      expect(reg.data!.idleExpireAt, greaterThan(0));
-      expect(reg.data!.deviceToken, isNotNull);
+      final uid = reg.data!.uid;
+      expect(uid, greaterThan(0));
+      expect(ApiClient.instance.uid, uid);
+      expect(ApiClient.instance.hasIdentity, isTrue);
 
+      // 硬断言：客户端不落任何 token（服务端响应里即使还带 token 也不落盘）
+      expect(await secure.read(key: 'access_token'), isNull);
+      expect(await secure.read(key: 'refresh_token'), isNull);
+      expect(await secure.read(key: 'access_expire_at'), isNull);
+
+      // ---- 2. 只凭 uid 调业务接口 ----
       final me = await ApiClient.instance.me();
       expect(me.ok, isTrue, reason: me.message);
+      expect(me.data!.id, uid);
       expect(me.data!.username, username);
       expect(me.data!.nickname, '联调小满');
+      final overview = await ApiClient.instance.overview();
+      expect(overview.ok, isTrue, reason: overview.message);
       final family = await ApiClient.instance.getFamily();
       expect(family.data?['family'], isNull,
           reason: '邀请码不绑定家庭：注册出的账号应无家庭');
 
-      // ---- 2. 直接进概览（/overview 200，说明会话可用）----
-      final overview = await ApiClient.instance.overview();
-      expect(overview.ok, isTrue, reason: overview.message);
+      // ---- 3. 模拟杀进程重启：只从本地 uid 恢复，免登录 ----
+      ApiClient.instance.dropIdentityInMemory();
+      expect(ApiClient.instance.hasIdentity, isFalse);
+      await ApiClient.instance.loadIdentity();
+      expect(ApiClient.instance.uid, uid);
+      expect(ApiClient.instance.hasIdentity, isTrue);
+      final meAfterRestart = await ApiClient.instance.me();
+      expect(meAfterRestart.ok, isTrue, reason: meAfterRestart.message);
+      expect(meAfterRestart.data!.username, username);
 
-      // ---- 3. 已登录设备列表 ----
-      final devices = await ApiClient.instance.listDevices();
-      expect(devices.ok, isTrue, reason: devices.message);
-      expect(devices.data!.list.any((e) => e.current), isTrue);
-
-      // ---- 4. 退出登录（保留设备凭据，便于后面验证 device-login）----
-      final logout = await ApiClient.instance.logout(revokeDevice: false);
-      expect(logout.ok, isTrue, reason: logout.message);
-      await ApiClient.instance.clearPersisted();
-      ApiClient.instance.clearTokens();
-
-      // ---- 5. 本机账号仓库 + 设备凭据（AuthState 全链路，登录页账号卡的数据来源）----
+      // ---- 4. AuthState 全链路：账号卡 + 冷启动 bootstrap 直接进壳 ----
       final accounts = AccountsRepo();
       final deviceAuth = DeviceAuthService();
       accounts.onAccountRemoved = deviceAuth.clearDeviceToken;
@@ -121,84 +127,40 @@ void main() {
       final auth = AuthState(accounts: accounts, deviceAuth: deviceAuth);
       final loggedIn = await auth.login(username, 'abc12345');
       expect(loggedIn, isTrue, reason: auth.lastLoginError ?? '');
+      expect(accounts.defaultAccount?.uid, uid);
       expect(accounts.defaultAccount?.username, username);
       expect(accounts.defaultAccount?.nickname, '联调小满');
-      expect(accounts.defaultAccount!.hasDeviceCredential, isTrue);
-      final cred = await secure.read(key: 'device_cred_${me.data!.id}');
-      expect(cred, isNotNull);
-      expect(await secure.read(key: 'biometric' '_password'), isNull,
-          reason: '首次成功登录后旧密码凭据必须已清除');
 
-      // ---- 6. 指纹路径：设备凭据换会话 ----
-      ApiClient.instance.clearTokens();
-      final deviceLogin = await ApiClient.instance.deviceLogin(
-        deviceId: did,
-        deviceToken: cred!,
-        deviceName: dname,
-      );
-      expect(deviceLogin.ok, isTrue, reason: deviceLogin.message);
-
-      // ---- 6b. 凭据被破坏：40112 + 中文文案，App 据此删凭据并降级密码表单 ----
-      final broken = await ApiClient.instance.deviceLogin(
-        deviceId: did,
-        deviceToken: 'dvc_broken_token_for_e2e',
-        deviceName: dname,
-      );
-      expect(broken.code, 40112);
-      expect(broken.message, '设备凭据已失效，请用密码登录');
-      ApiClient.instance.clearTokens();
-      final recovered = await auth.login(username, 'abc12345');
-      expect(recovered, isTrue, reason: auth.lastLoginError ?? '');
-
-      // ---- 7. 切换用户：账号卡与设备凭据都保留 ----
+      // 切走 → 账号卡仍在 → bootstrap 走本地账号卡秒进（不依赖网络）
       await auth.switchAccount();
-      expect(accounts.defaultAccount?.username, username);
-      expect(await secure.read(key: 'device_cred_${me.data!.id}'), isNotNull);
+      expect(auth.isLoggedIn, isFalse);
+      expect(accounts.defaultAccount?.uid, uid);
+      await auth.bootstrap();
+      expect(auth.isLoggedIn, isTrue);
+      expect(auth.user?.id, uid);
+      expect(auth.user?.nickname, '联调小满');
 
-      // ---- 8. access 自动 refresh + 新 refreshToken 必须落盘（轮换红线）----
-      final relogin = await auth.login(username, 'abc12345');
-      expect(relogin, isTrue, reason: auth.lastLoginError ?? '');
-      final before = await secure.read(key: 'refresh_token');
-      expect(before, isNotNull);
-      final reason = await ApiClient.instance.refreshIfNeeded(force: true);
-      expect(reason, isEmpty, reason: 'refresh 失败原因：$reason');
-      final after = await secure.read(key: 'refresh_token');
-      expect(after, isNotNull);
-      expect(after, isNot(before), reason: '服务端已轮换，客户端必须落盘新 refresh');
+      // 账号卡一键进入：本地 uid 直接切身份，不发任何请求
+      await auth.switchAccount();
+      final entered = await auth.enterAccount(accounts.defaultAccount!);
+      expect(entered, isTrue);
+      expect(auth.isLoggedIn, isTrue);
+      expect(ApiClient.instance.uid, uid);
 
-      // ---- 9. 模拟杀进程重启：只从落盘 token 恢复，仍能免登录进概览 ----
-      ApiClient.instance.clearTokens();
-      await ApiClient.instance.loadTokens();
-      expect(ApiClient.instance.hasToken, isTrue);
-      final meAfterRestart = await ApiClient.instance.me();
-      expect(meAfterRestart.ok, isTrue, reason: meAfterRestart.message);
-      expect(meAfterRestart.data!.username, username);
-
-      // ---- 10. 撤销其他设备后本机保持登录 ----
-      final revokeOthers = await ApiClient.instance.revokeOthers();
-      expect(revokeOthers.ok, isTrue, reason: revokeOthers.message);
-      final stillAlive = await ApiClient.instance.me();
-      expect(stillAlive.ok, isTrue, reason: stillAlive.message);
-
-      // ---- 11. 改密：后端撤销全会话与设备凭据；客户端本地收尾 + 回登录页 ----
-      final oldAccess = await secure.read(key: 'access_token');
-      expect(oldAccess, isNotNull);
-      final changed = await ApiClient.instance.changePassword('abc12345', 'def67890');
+      // ---- 5. 改密：后端撤销会话与设备凭据；客户端本地回登录页，新密码重新拿 uid ----
+      final changed =
+          await ApiClient.instance.changePassword('abc12345', 'def67890');
       expect(changed.ok, isTrue, reason: changed.message);
-
       await auth.passwordChanged();
       expect(auth.isLoggedIn, isFalse);
       expect(auth.sessionExpireReason, 'revoked');
       expect(accounts.defaultAccount?.username, username);
-      expect(await secure.read(key: 'device_cred_${me.data!.id}'), isNull);
+      expect(await secure.read(key: 'device_cred_$uid'), isNull);
 
-      final revoked = await Dio(BaseOptions(
-        baseUrl: '$base/api',
-        headers: <String, dynamic>{'X-Finance-Token': oldAccess},
-        validateStatus: (s) => s != null && s < 500,
-      )).get('/auth/me');
-      expect(revoked.statusCode, 401,
-          reason: '改密后旧 access 必须立即失效');
+      final relogin = await auth.login(username, 'def67890');
+      expect(relogin, isTrue, reason: auth.lastLoginError ?? '');
+      expect(auth.isLoggedIn, isTrue);
+      expect(ApiClient.instance.uid, uid);
     },
     skip: Platform.environment['KEEPRICH_E2E'] == '1'
         ? false

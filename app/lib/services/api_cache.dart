@@ -46,7 +46,16 @@ class ApiCache {
   /// 同步取快照（网络层短路用，不走 await）
   Map<String, dynamic>? peek(String key) => _mem[key];
 
-  Future<void> write(String key, Map<String, dynamic> json) async {
+  /// 写入快照，返回内容是否发生变化。
+  /// 内容与内存里一致时直接跳过落盘与广播（暖机刷新的绝大多数请求都是这种情况）。
+  Future<bool> write(String key, Map<String, dynamic> json) async {
+    final prev = _mem[key];
+    if (prev != null && jsonEncode(_comparable(prev)) == jsonEncode(_comparable(json))) {
+      // 内容一致：不落盘、不广播（暖机刷新绝大多数请求走这里）。
+      // 注意：只把新值放进内存（保持最新时间戳等派生字段），不再触发 changed。
+      _mem[key] = json;
+      return false;
+    }
     _mem[key] = json;
     try {
       final p = await SharedPreferences.getInstance();
@@ -60,6 +69,25 @@ class ApiCache {
     } catch (_) {
       // 落盘失败不影响内存快照
     }
+    return true;
+  }
+
+  /// 比较用的规范化：剔除服务端「每次都变」的派生字段。
+  ///
+  /// `estimatedPayoffAt` 在后端是 `time.Now().AddDate(0, 剩余月数, 0)`，
+  /// 每次响应都不同；不剔除的话「内容变了才广播」会每次都判成变了，
+  /// 页面收到广播又重拉 → 死循环（每 3 秒整页刷新一次）。
+  static Map<String, dynamic> _comparable(Map<String, dynamic> src) {
+    Map<String, dynamic> strip(Map m) {
+      final out = <String, dynamic>{};
+      m.forEach((k, v) {
+        if (k == 'estimatedPayoffAt') return;
+        out[k] = v is Map ? strip(v) : v;
+      });
+      return out;
+    }
+
+    return strip(src);
   }
 
   /// 读出缓存并还原成和业务请求同构的 ApiResponse。

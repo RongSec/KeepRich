@@ -87,16 +87,9 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
     _accounts.onAccountRemoved = _deviceAuth.clearDeviceToken;
     _deviceAuth.onCredentialChanged = _accounts.markCredential;
     _auth = AuthState(accounts: _accounts, deviceAuth: _deviceAuth);
-
-    // 会话过期（refresh 也失败）→ 跳回登录页，带上 idle/revoked/device 原因。
-    // 同时清掉上一页残留的报错，免得登录页顶上还挂着旧的英文错误。
-    ApiClient.onSessionExpired = (reason) {
-      _auth.sessionExpired(reason);
-      _AppShellState.scaffoldMessengerKey.currentState?.clearSnackBars();
-    };
     _bootstrap();
     _notify.initLocalNotifications();
-    _offlineSyncTimer = Timer.periodic(const Duration(seconds: 20), (_) {
+    _offlineSyncTimer = Timer.periodic(const Duration(seconds: 5), (_) {
       if (_auth.isLoggedIn) unawaited(ApiClient.instance.syncPending());
     });
     _auth.addListener(_onAuthChanged);
@@ -124,8 +117,8 @@ class _AppRootState extends State<AppRoot> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       if (_auth.isLoggedIn) {
-        // 回前台主动刷一次（access 剩余 <5 分钟才真发请求），避免第一屏先吃 401
-        _auth.refreshIfIdle();
+        // token 机制已撤销：不再做「token 快过期 → 刷新 → 失败踢登录」这一套。
+        // 回前台直接静默同步数据即可。
         // 同步状态轮询在后台被暂停过，这里清零失败计数并立刻拉一次，
         // 否则会先弹一条「云端同步暂时失败」的假故障。
         unawaited(SyncStatusService.instance.resume());

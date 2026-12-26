@@ -9,7 +9,7 @@ import 'package:provider/provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../config.dart';
-import '../services/api.dart';
+import '../glass.dart';
 import '../services/accounts.dart';
 import '../services/auth.dart';
 import '../services/device_auth.dart';
@@ -249,49 +249,21 @@ class _LoginPageState extends State<LoginPage>
         break;
     }
 
-    // 本地优先：本地已有会话就直接进壳，不再等设备凭据换取新 token
-    // （指纹只是"解锁本机已登录的会话"，会话有效性由后台校验兜底）
+    // 本地优先：账号卡里已有 uid → 直接切身份进壳。
+    // 指纹只是"解锁本机账号卡"；uid 登录一次就长期有效，不再换会话/token。
     if (account.uid > 0) {
-      await ApiClient.instance.setIdentity(account.uid);
-      auth.enterFromLocal(account);
+      await auth.enterAccount(account);
+      if (!mounted) return;
       context.go('/overview');
       return;
     }
-
-    bool ok = false;
-    try {
-      final token = await deviceAuth.deviceTokenFor(account.uid);
-      debugPrint('[auth-debug] deviceTokenFor(${account.uid}) = ${token == null ? "null" : "len=${token.length}"}');
-      if (token != null && token.isNotEmpty) {
-        ok = await auth.loginWithDeviceCredential(account);
-      } else if (deviceAuth.hasLegacyCredentials) {
-        // v0.4.1 升级上来的旧凭据：仅在内存里用一次，成功后由 AuthState
-        // 换成服务端设备凭据并立刻删除本机旧密码。
-        ok = await auth.login(
-            deviceAuth.legacyUsername, deviceAuth.legacyPassword!);
-      } else {
-        if (!mounted) return;
-        _enterForm(
-          prefill: account.username,
-          focusPassword: true,
-          notice: '设备凭据已失效，请用密码登录',
-          forcePassword: true,
-        );
-        return;
-      }
-    } catch (_) {
-      ok = false;
-    }
-    if (!mounted) return;
-    if (ok) {
-      context.go('/overview');
-      return;
-    }
-    setState(() {
-      _mode = LoginPageMode.card;
-      _busy = false;
-      _err = auth.lastLoginError ?? '设备凭据已失效，请用密码登录';
-    });
+    // 账号卡没有 uid（极老版本残留）：降级为密码表单，登录一次后记住 uid
+    _enterForm(
+      prefill: account.username,
+      focusPassword: true,
+      notice: '请用密码登录一次，之后本机记住 uid 不再需要登录',
+      forcePassword: true,
+    );
   }
 
   Future<void> _submit() async {
@@ -399,28 +371,13 @@ class _LoginPageState extends State<LoginPage>
   }
 
   Widget _glassCard(Widget child) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(26),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(24, 26, 24, 20),
-          decoration: BoxDecoration(
-            color: const Color(0xD914141B),
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(
-                color: const Color(0x2AFFFFFF), width: 0.6),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.45),
-                blurRadius: 36,
-                offset: const Offset(0, 16),
-              ),
-            ],
-          ),
-          child: child,
-        ),
-      ),
+    // 星夜玻璃：真磨砂（blur 22 + saturate 1.8）+ 1px 高光描边 + 柔和外阴影
+    return FrostedGlass(
+      strong: true,
+      borderRadius: const BorderRadius.all(Radius.circular(26)),
+      padding: const EdgeInsets.fromLTRB(24, 26, 24, 20),
+      tint: const Color(0xD914141E),
+      child: child,
     );
   }
 

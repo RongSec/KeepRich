@@ -1,4 +1,6 @@
+import '../glass.dart';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../design.dart';
 import 'package:flutter/services.dart';
@@ -41,13 +43,48 @@ class _FutureFinancePageState extends State<FutureFinancePage> {
     _initScope();
   }
 
+  /// 本地记住上次看的范围，下次进页直接按它加载，不等 /family 网络往返。
+  static const String _kScopeKey = 'future_scope';
+
   /// 有家庭的用户默认看家庭范围（用户反馈）；无家庭保持个人。
+  /// 本地优先：先读上次的 scope 立刻开拉数据，/family 结果只用来兜底纠偏。
   Future<void> _initScope() async {
+    var hasSaved = false;
+    try {
+      final p = await SharedPreferences.getInstance();
+      final saved = p.getString(_kScopeKey);
+      if (saved == 'family' || saved == 'personal') {
+        _scope = saved!;
+        hasSaved = true;
+      }
+    } catch (_) {}
+    if (hasSaved) {
+      _load();
+      // 后台纠偏：上次是家庭但已不在家庭里 → 悄悄切回个人
+      ApiClient.instance.getFamily().then((r) {
+        if (!mounted || !r.ok) return;
+        final inFamily = r.data?['family'] != null;
+        if (_scope == 'family' && !inFamily) {
+          setState(() => _scope = 'personal');
+          _saveScope('personal');
+          _load();
+        }
+      }).catchError((_) {});
+      return;
+    }
     final r = await ApiClient.instance.getFamily();
-    if (mounted && r.ok && r.data != null) {
+    if (mounted && r.ok && r.data != null && r.data?['family'] != null) {
       setState(() => _scope = 'family');
     }
+    _saveScope(_scope);
     _load();
+  }
+
+  Future<void> _saveScope(String s) async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setString(_kScopeKey, s);
+    } catch (_) {}
   }
 
   Future<void> _load() async {
@@ -76,31 +113,19 @@ class _FutureFinancePageState extends State<FutureFinancePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
+      appBar: GlassAppBar(
         title: const Text('未来财务'),
         actions: [
           if (_data != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: SegmentedButton<String>(
-                showSelectedIcon: false,
-                style: SegmentedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 18),
-                  textStyle: const TextStyle(
-                      fontSize: 13, fontWeight: FontWeight.w600),
-                ),
-                segments: const [
-                  ButtonSegment(value: 'family', label: Text('家庭')),
-                  ButtonSegment(value: 'personal', label: Text('个人')),
-                ],
-                selected: {_scope},
-                onSelectionChanged: (s) {
-                  setState(() => _scope = s.first);
-                  _load();
-                },
-              ),
+            GlassScopeToggle(
+              scope: _scope,
+              onChanged: (v) {
+                setState(() => _scope = v);
+                _saveScope(v);
+                _load();
+              },
             ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 4),
           IconButton(onPressed: _load, icon: const Icon(Icons.refresh)),
         ],
       ),

@@ -9,6 +9,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 import '../config.dart';
 import '../models.dart';
 import 'api.dart';
+import 'data_bus.dart';
 import 'ws_channel.dart';
 
 /// 通知服务（WebSocket + 本地通知）
@@ -213,12 +214,11 @@ class NotifyService extends ChangeNotifier {
   void connect() {
     if (_connected || !ApiClient.instance.hasIdentity) return;
     try {
-      // 本地优先身份：优先用 uid 建连（不再依赖会过期的 token）
+      // uid 身份建连（token 机制已撤销，WS 同样只认 uid）
       final uid = ApiClient.instance.uid;
-      final token = ApiClient.instance.accessToken;
-      if (uid == null && (token == null || token.isEmpty)) return;
+      if (uid == null) return;
       final wsUrl = Uri.parse(AppConfig.wsUrl);
-      _channel = openAuthedWs(wsUrl, uid: uid, token: uid == null ? token : null);
+      _channel = openAuthedWs(wsUrl, uid: uid);
       // 连接建立失败走 ready Future：不 catch 会变成未捕获异步异常（浏览器 pageerror）
       unawaited(_channel!.ready.then((_) {}, onError: (Object e) {
         debugPrint('[notify] ws ready failed: $e');
@@ -283,6 +283,11 @@ class NotifyService extends ChangeNotifier {
     try {
       if (data is! String || data == 'pong') return;
       final json = jsonDecode(data) as Map<String, dynamic>;
+      // 服务端广播：有设备写入成功 → 本机立刻刷新数据（跨设备同步不再等重进/重开）
+      if (json['type'] == 'data_changed') {
+        markDataChanged();
+        return;
+      }
       final notification = NotificationItem.fromJson(json);
       _recentNotifications.insert(0, notification);
       if (_recentNotifications.length > 20) {

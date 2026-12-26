@@ -1,9 +1,9 @@
+import '../glass.dart';
 import 'package:flutter/material.dart';
 
 import '../services/api.dart';
 import '../utils/dialog_dispose.dart';
 import '../design.dart';
-import '../theme.dart';
 import '../services/data_bus.dart';
 
 class FamilyManagePage extends StatefulWidget {
@@ -243,7 +243,7 @@ class _FamilyManagePageState extends State<FamilyManagePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('家庭管理')),
+      appBar: GlassAppBar(title: const Text('家庭管理')),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _family == null
@@ -254,27 +254,52 @@ class _FamilyManagePageState extends State<FamilyManagePage> {
 
   Widget _empty() {
     return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.family_restroom, size: 64, color: AppTheme.textDim),
-          const SizedBox(height: 16),
-          const Text('尚未加入任何家庭'),
-          const SizedBox(height: 24),
-          Wrap(
-            spacing: 12,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: GlassPanel(
+          padding: const EdgeInsets.fromLTRB(28, 32, 28, 30),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              FilledButton.icon(
-                  onPressed: _create,
-                  icon: const Icon(Icons.add),
-                  label: const Text('创建家庭')),
-              OutlinedButton.icon(
-                  onPressed: _join,
-                  icon: const Icon(Icons.login),
-                  label: const Text('加入家庭')),
+              Container(
+                width: 72,
+                height: 72,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Design.blue.withValues(alpha: 0.12),
+                  border: Border.all(
+                      color: Design.blue.withValues(alpha: 0.35), width: 0.8),
+                ),
+                child:
+                    const Icon(Icons.family_restroom, size: 34, color: Design.blue),
+              ),
+              const SizedBox(height: 18),
+              Text('尚未加入任何家庭',
+                  style: Design.title(context).copyWith(fontSize: 19)),
+              const SizedBox(height: 8),
+              Text('和家人共享账本，一起规划存钱目标',
+                  textAlign: TextAlign.center,
+                  style: Design.body(context).copyWith(
+                      fontSize: 14, color: Design.secondaryText(context))),
+              const SizedBox(height: 22),
+              Wrap(
+                spacing: 12,
+                runSpacing: 10,
+                alignment: WrapAlignment.center,
+                children: [
+                  FilledButton.icon(
+                      onPressed: _create,
+                      icon: const Icon(Icons.add),
+                      label: const Text('创建家庭')),
+                  OutlinedButton.icon(
+                      onPressed: _join,
+                      icon: const Icon(Icons.login),
+                      label: const Text('加入家庭')),
+                ],
+              ),
             ],
           ),
-        ],
+        ),
       ),
     );
   }

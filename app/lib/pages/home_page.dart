@@ -6,6 +6,8 @@ import 'bookkeeping_page.dart';
 import 'future_finance_page.dart';
 import 'overview_page.dart';
 import 'settings_page.dart';
+import '../design.dart';
+import '../glass.dart';
 import '../services/api.dart';
 import '../services/notify.dart';
 import '../services/updater.dart';
@@ -21,13 +23,30 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage> {
+class _HomePageState extends State<HomePage>
+    with SingleTickerProviderStateMixin {
+  /// tab 切换的淡入 + 轻上浮（保活 IndexedStack，不销毁页面状态）
+  late final AnimationController _tabCtrl = AnimationController(
+    vsync: this,
+    duration: Motion.slow,
+    value: 1,
+  );
+  late final Animation<double> _tabCurve =
+      CurvedAnimation(parent: _tabCtrl, curve: Motion.easeOut);
+
+  void _switchTab(int i) {
+    if (i == _index) return;
+    setState(() => _index = i);
+    if (!Motion.reduced(context)) _tabCtrl.forward(from: 0);
+  }
+
   void _onDataChanged() {
     if (mounted) _loadWorryFree();
   }
 
   @override
   void dispose() {
+    _tabCtrl.dispose();
     dataVersion.removeListener(_onDataChanged);
     super.dispose();
   }
@@ -53,6 +72,7 @@ class _HomePageState extends State<HomePage> {
     super.didUpdateWidget(old);
     if (old.tab != widget.tab) {
       _index = widget.tab;
+      _tabCtrl.value = 1;
       // tab 切换时刷新无顾虑单笔
       _loadWorryFree();
     }
@@ -113,48 +133,50 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  // ===== 宽屏：侧边栏 =====
+  // ===== 宽屏：玻璃侧栏 =====
   Widget _wideLayout(BuildContext context, BoxConstraints c) {
+    final rail = NavigationRail(
+      extended: c.maxWidth >= 1024,
+      selectedIndex: _index,
+      onDestinationSelected: _switchTab,
+      backgroundColor: Colors.transparent,
+      indicatorColor: Theme.of(context).colorScheme.primary.withValues(alpha: 0.18),
+      labelType: c.maxWidth >= 1024
+          ? NavigationRailLabelType.none
+          : NavigationRailLabelType.all,
+      destinations: const [
+        NavigationRailDestination(
+            icon: Icon(Icons.dashboard_outlined),
+            selectedIcon: Icon(Icons.dashboard),
+            label: Text('总览')),
+        NavigationRailDestination(
+            icon: Icon(Icons.savings_outlined),
+            selectedIcon: Icon(Icons.savings),
+            label: Text('未来')),
+        NavigationRailDestination(
+            icon: Icon(Icons.receipt_long_outlined),
+            selectedIcon: Icon(Icons.receipt_long),
+            label: Text('记账')),
+        NavigationRailDestination(
+            icon: Icon(Icons.settings_outlined),
+            selectedIcon: Icon(Icons.settings),
+            label: Text('设置')),
+      ],
+    );
     return Scaffold(
-      // 容器 Scaffold 不自己刷底色：下面每个 tab 页各自是 Scaffold，
-      // 主题底色（0xB8）已经由它们提供。这一层再刷一次会把沙漏
-      // 再压掉 72%（实测概览页峰值亮度 15.9/255 → 肉眼不可辨）。
       backgroundColor: Colors.transparent,
       body: Row(
         children: [
-          NavigationRail(
-            extended: c.maxWidth >= 1024,
-            selectedIndex: _index,
-            onDestinationSelected: (i) => setState(() => _index = i),
-            labelType: c.maxWidth >= 1024
-                ? NavigationRailLabelType.none
-                : NavigationRailLabelType.all,
-            destinations: const [
-              NavigationRailDestination(
-                  icon: Icon(Icons.dashboard_outlined),
-                  selectedIcon: Icon(Icons.dashboard),
-                  label: Text('总览')),
-              NavigationRailDestination(
-                  icon: Icon(Icons.savings_outlined),
-                  selectedIcon: Icon(Icons.savings),
-                  label: Text('未来')),
-              NavigationRailDestination(
-                  icon: Icon(Icons.receipt_long_outlined),
-                  selectedIcon: Icon(Icons.receipt_long),
-                  label: Text('记账')),
-              NavigationRailDestination(
-                  icon: Icon(Icons.settings_outlined),
-                  selectedIcon: Icon(Icons.settings),
-                  label: Text('设置')),
-            ],
+          FrostedGlass(
+            strong: true,
+            borderRadius: const BorderRadius.all(Radius.circular(Glass.radiusNav)),
+            shadows: const [],
+            blur: true,
+            child: rail,
           ),
-          const VerticalDivider(width: 1),
           // IndexedStack 保活：切换 tab 不销毁页面状态
           // 顶部提示条（更新提示 / 云端同步失败）必须避开系统状态栏，
           // 否则文案会被系统时间压住（QA 复核 P2）。
-          // SafeArea 会把 top padding 从子树的 MediaQuery 里扣除，
-          // 所以下面各页自带的 AppBar 不会再重复留一次状态栏高度 ——
-          // 没有横幅时布局与改前完全一致。
           Expanded(
             child: SafeArea(
               bottom: false,
@@ -163,9 +185,11 @@ class _HomePageState extends State<HomePage> {
                   const WebUpdateBanner(),
                   const SyncStatusBanner(),
                   Expanded(
-                    child: IndexedStack(
-                      index: _index,
-                      children: _pages,
+                    child: _tabFade(
+                      IndexedStack(
+                        index: _index,
+                        children: _pages,
+                      ),
                     ),
                   ),
                 ],
@@ -177,16 +201,29 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  // ===== 窄屏：底部导航 + 中心球 =====
+  /// tab 切换时的淡入 + 轻上浮（只动 opacity / transform）
+  Widget _tabFade(Widget child) {
+    if (Motion.reduced(context)) return child;
+    return FadeTransition(
+      opacity: _tabCurve,
+      child: AnimatedBuilder(
+        animation: _tabCurve,
+        child: child,
+        builder: (ctx, c) => Transform.translate(
+          offset: Offset(0, 6 * (1 - _tabCurve.value)),
+          child: c,
+        ),
+      ),
+    );
+  }
+
+  // ===== 窄屏：悬浮玻璃底栏 + 中心无顾虑单笔球 =====
   Widget _narrowLayout(BuildContext context) {
     final unreadCount = context.watch<NotifyService>().unreadCount;
     return Scaffold(
-      // 主框架铺主题底色：覆盖系统手势区（原透明时露出深色沙漏成黑条），
-      // 各 tab 页自带的 Scaffold 底色与之同色系，叠加不明显
-      backgroundColor: AppTheme.bg,
-      // IndexedStack 保活：切换 tab 不销毁页面状态
-      // 顶部提示条必须避开系统状态栏（QA 复核 P2）：SafeArea 扣掉 top padding，
-      // 各页 AppBar 因此不会重复留状态栏高度，无横幅时布局与改前一致。
+      // 深色透明：星空从底栏后方透出（玻璃模糊的就是星空）；浅色为纸白
+      backgroundColor: AppTheme.scaffoldBg,
+      // 顶部提示条必须避开系统状态栏（QA 复核 P2）：SafeArea 扣掉 top padding。
       body: SafeArea(
         bottom: false,
         child: Column(
@@ -194,9 +231,11 @@ class _HomePageState extends State<HomePage> {
             const WebUpdateBanner(),
             const SyncStatusBanner(),
             Expanded(
-              child: IndexedStack(
-                index: _index,
-                children: _pages,
+              child: _tabFade(
+                IndexedStack(
+                  index: _index,
+                  children: _pages,
+                ),
               ),
             ),
           ],
@@ -209,13 +248,13 @@ class _HomePageState extends State<HomePage> {
         loading: _loadingWorry,
         unreadCount: unreadCount,
         onTap: (i) {
-          setState(() => _index = i);
+          _switchTab(i);
           // 切换到任何 tab 时都刷新无顾虑单笔
           _loadWorryFree();
         },
         onBallTap: () {
           // 点击无顾虑单笔球跳转总览
-          setState(() => _index = 0);
+          _switchTab(0);
           _loadWorryFree();
         },
       ),
@@ -223,7 +262,8 @@ class _HomePageState extends State<HomePage> {
   }
 }
 
-/// 自定义底部导航 + 中心凸起的无顾虑单笔"球"
+/// 悬浮磨砂玻璃底部导航 + 中心「无顾虑单笔」蓝玻璃球。
+/// 选中指示器是一块滑动玻璃胶囊（AnimatedAlign），只动 transform / opacity。
 class _BottomNavWithBall extends StatelessWidget {
   final int index;
   final double worryFreePersonal;
@@ -242,69 +282,110 @@ class _BottomNavWithBall extends StatelessWidget {
     required this.onBallTap,
   });
 
+  /// tab 下标 → 指示胶囊在 5 等分槽位里的对齐 x（0 总览 / 1 未来 / 2 中间球 / 3 记账 / 4 设置）
+  static const List<double> _slotAlign = [-1.0, -0.5, 0.5, 1.0];
+
   @override
   Widget build(BuildContext context) {
+    final align = _slotAlign[index.clamp(0, 3)];
     return SizedBox(
-      height: 80,
+      height: 96,
       child: Stack(
         clipBehavior: Clip.none,
+        alignment: Alignment.bottomCenter,
         children: [
-          // 整块铺导航底色：球上方那圈原是透明的，会透出深色背景形成黑边
-          Positioned.fill(child: ColoredBox(color: AppTheme.navBg)),
-          // 底部栏
+          // 悬浮玻璃胶囊
           Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: Container(
-              height: 64,
-              decoration: BoxDecoration(
-                color: AppTheme.navBg,
-                border: Border(
-                  top: BorderSide(color: AppTheme.navBorder),
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppTheme.navShadow,
-                    blurRadius: 18,
-                    offset: const Offset(0, -4),
-                  ),
-                ],
-              ),
-              child: Row(
+            left: 16,
+            right: 16,
+            bottom: 12,
+            height: 64,
+            child: FrostedGlass(
+              strong: true,
+              borderRadius: BorderRadius.circular(Glass.radiusNav),
+              child: Stack(
                 children: [
-                  // 左 2 项：总览、未来
-                  Expanded(
-                      child: _navItem(context, 0, Icons.dashboard_outlined,
-                          Icons.dashboard, '总览')),
-                  Expanded(
-                      child: _navItem(context, 1, Icons.savings_outlined,
-                          Icons.savings, '未来')),
-                  const SizedBox(width: 64), // 中间球占位
-                  // 右 2 项：记账、设置
-                  Expanded(
-                      child: _navItem(context, 2, Icons.receipt_long_outlined,
-                          Icons.receipt_long, '记账')),
-                  Expanded(
-                      child: _navItem(context, 3, Icons.settings_outlined,
-                          Icons.settings, '设置',
-                          badge: unreadCount)),
+                  // 选中指示器：滑动的玻璃胶囊
+                  AnimatedAlign(
+                    alignment: Alignment(align, 0),
+                    duration: Motion.of(context, Motion.nav),
+                    curve: Motion.easeOut,
+                    child: FractionallySizedBox(
+                      widthFactor: 0.2,
+                      heightFactor: 1,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 5, vertical: 9),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(22),
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Theme.of(context)
+                                    .colorScheme
+                                    .primary
+                                    .withValues(alpha: 0.26),
+                                Theme.of(context)
+                                    .colorScheme
+                                    .primary
+                                    .withValues(alpha: 0.10),
+                              ],
+                            ),
+                            border: Border.all(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .primary
+                                  .withValues(alpha: 0.32),
+                              width: 0.8,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      Expanded(
+                          child: _navItem(context, 0, Icons.dashboard_outlined,
+                              Icons.dashboard, '总览')),
+                      Expanded(
+                          child: _navItem(context, 1, Icons.savings_outlined,
+                              Icons.savings, '未来')),
+                      const Spacer(), // 中间球位置
+                      Expanded(
+                          child: _navItem(context, 2, Icons.receipt_long_outlined,
+                              Icons.receipt_long, '记账')),
+                      Expanded(
+                          child: _navItem(context, 3, Icons.settings_outlined,
+                              Icons.settings, '设置',
+                              badge: unreadCount)),
+                    ],
+                  ),
                 ],
               ),
             ),
           ),
-          // 中心球
+          // 中心蓝玻璃球（外圈磨砂玻璃环 + 内芯蓝色渐变）
           Positioned(
-            top: 0,
+            top: 2,
             left: 0,
             right: 0,
             child: Center(
-              child: GestureDetector(
+              child: PressableScale(
                 onTap: onBallTap,
-                child: _Ball(
-                    worryFreePersonal: worryFreePersonal,
-                    worryFreeFamily: worryFreeFamily,
-                    loading: loading),
+                scale: 0.93,
+                child: FrostedGlass(
+                  borderRadius: const BorderRadius.all(Radius.circular(40)),
+                  tint: Glass.tintOf(context, strong: true).withValues(alpha: 0.55),
+                  shadows: Glass.shadowOf(context),
+                  padding: const EdgeInsets.all(8),
+                  child: _Ball(
+                      worryFreePersonal: worryFreePersonal,
+                      worryFreeFamily: worryFreeFamily,
+                      loading: loading),
+                ),
               ),
             ),
           ),
@@ -317,55 +398,71 @@ class _BottomNavWithBall extends StatelessWidget {
       IconData activeIcon, String label,
       {int badge = 0}) {
     final selected = index == i;
-    final theme = Theme.of(context);
-    return InkWell(
+    final scheme = Theme.of(context).colorScheme;
+    final active = Design.isDark(context) ? const Color(0xFF7CC0FF) : scheme.primary;
+    final idle = Glass.dimTextOf(context);
+    final dur = Motion.of(context, Motion.base);
+    return PressableScale(
       onTap: () => onTap(i),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Stack(
-            clipBehavior: Clip.none,
+      scale: 0.94,
+      child: Semantics(
+        button: true,
+        selected: selected,
+        label: label,
+        child: SizedBox(
+          height: 64,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(selected ? activeIcon : icon,
-                  color: selected
-                      ? theme.colorScheme.primary
-                      : theme.colorScheme.onSurfaceVariant),
-              if (badge > 0)
-                Positioned(
-                  right: -8,
-                  top: -4,
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                    decoration: BoxDecoration(
-                      color: Colors.red,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    constraints: const BoxConstraints(minWidth: 14),
-                    child: Text(
-                      badge > 99 ? '99+' : '$badge',
-                      style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 9,
-                          fontWeight: FontWeight.w600),
-                      textAlign: TextAlign.center,
-                    ),
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  AnimatedScale(
+                    scale: selected ? 1.08 : 1.0,
+                    duration: dur,
+                    curve: Motion.standard,
+                    child: Icon(selected ? activeIcon : icon,
+                        size: 23, color: selected ? active : idle),
                   ),
+                  if (badge > 0)
+                    Positioned(
+                      right: -9,
+                      top: -5,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 4, vertical: 1),
+                        decoration: BoxDecoration(
+                          color: Colors.red,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        constraints: const BoxConstraints(minWidth: 14),
+                        child: Text(
+                          badge > 99 ? '99+' : '$badge',
+                          style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 9,
+                              fontWeight: FontWeight.w600),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 3),
+              AnimatedDefaultTextStyle(
+                duration: dur,
+                curve: Motion.standard,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  height: 1.1,
+                  color: selected ? active : idle,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                 ),
+                child: Text(label),
+              ),
             ],
           ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              color: selected
-                  ? theme.colorScheme.primary
-                  : theme.colorScheme.onSurfaceVariant,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

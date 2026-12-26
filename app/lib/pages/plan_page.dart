@@ -1,3 +1,4 @@
+import '../glass.dart';
 import 'package:flutter/material.dart';
 
 import '../design.dart';
@@ -184,7 +185,7 @@ class _PlanPageState extends State<PlanPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
+      appBar: GlassAppBar(
         title: const Text('财务预规划'),
         actions: [
           TextButton(

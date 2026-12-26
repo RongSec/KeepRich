@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'glass.dart';
+
 /// Quiet Luxury — 记账 App 的设计系统。
 ///
 /// 目标：功能不变，视觉重做。原则（apple-design-skill / Apple HIG）：
@@ -26,8 +28,13 @@ class Design {
   static const Color goldDeep = Color(0xFFC79A4B);
   static const Color blue = Color(0xFF4DA3FF);
   static const Color blueDeep = Color(0xFF0062CE);
-  static const Color gain = Color(0xFFFF726D); // 收入/上涨（红）
-  static const Color loss = Color(0xFF52D49A); // 支出/下跌（绿）
+  static const Color gain = Color(0xFFFF726D); // 红：警示 / 亏损（历史命名，勿用于收支）
+  static const Color loss = Color(0xFF52D49A); // 绿：通过 / 达成（历史命名，勿用于收支）
+
+  /// 收支语义色（用户口径 2026-12-26）：收入 = 绿，支出 = 红。
+  /// 记账 tab、记账列表、记一笔表单统一用这两个，不再借用 gain/loss。
+  static const Color income = Color(0xFF52D49A);
+  static const Color expense = Color(0xFFFF726D);
 
   static const Color warmWhite = Color(0xFFF7F4ED);
   static const Color warmGray = Color(0xFFA9A69E);
@@ -36,12 +43,14 @@ class Design {
   static bool isDark(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark;
 
+  /// 页面底：深色让星空透出（透明），浅色保持纸白。
   static Color bg(BuildContext context) =>
-      isDark(context) ? ink850 : paper50;
+      isDark(context) ? Colors.transparent : paper50;
+  /// 烟色玻璃面板（半透，星空隐约透出）
   static Color panel(BuildContext context) =>
-      isDark(context) ? ink800 : Colors.white;
+      isDark(context) ? const Color(0xB8141420) : const Color(0xE6FFFFFF);
   static Color panelAlt(BuildContext context) =>
-      isDark(context) ? ink700 : paper100;
+      isDark(context) ? const Color(0x99222230) : const Color(0xCCF1F1F6);
   static Color hairline(BuildContext context) => isDark(context)
       ? const Color(0x22FFFFFF)
       : const Color(0x14000000);
@@ -208,41 +217,12 @@ class SoftPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final outer = Container(
+    // 烟色玻璃面板：半透渐变 + 1px 高光描边 + 柔和阴影 + 按压缩放
+    return GlassPanel(
       padding: padding,
-      decoration: BoxDecoration(
-        color: Design.panel(context),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: accent ?? Design.hairline(context),
-          width: accent == null ? 0.6 : 1,
-        ),
-        boxShadow: Design.isDark(context)
-            ? [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.28),
-                  blurRadius: 24,
-                  offset: const Offset(0, 10),
-                )
-              ]
-            : [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.045),
-                  blurRadius: 18,
-                  offset: const Offset(0, 6),
-                )
-              ],
-      ),
+      accent: accent,
+      onTap: onTap,
       child: child,
-    );
-    if (onTap == null) return outer;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: outer,
-      ),
     );
   }
 }
@@ -479,18 +459,39 @@ Future<void> showDetailDialog(
   final tint = iconColor ?? Design.accent(context);
   return showDialog<void>(
     context: context,
+    barrierColor: Colors.black.withValues(alpha: 0.46),
     builder: (ctx) => Dialog(
-      backgroundColor: Design.panel(ctx),
+      backgroundColor: Colors.transparent,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
       insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(22),
-        side: BorderSide(color: Design.hairline(ctx), width: 0.6),
+        borderRadius: BorderRadius.circular(Glass.radiusDialog),
       ),
-      child: ConstrainedBox(
+      child: FrostedGlass(
+        strong: true,
+        blur: true,
+        borderRadius: const BorderRadius.all(
+            Radius.circular(Glass.radiusDialog)),
+        padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+        child: _dialogContent(ctx, tint: tint, title: title, icon: icon, children: children, primaryLabel: primaryLabel, onPrimary: onPrimary),
+      ),
+    ),
+  );
+}
+
+Widget _dialogContent(
+  BuildContext ctx, {
+  required Color tint,
+  required String title,
+  required IconData icon,
+  required List<Widget> children,
+  String? primaryLabel,
+  VoidCallback? onPrimary,
+}) {
+  return ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-          child: Column(
+        child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -565,8 +566,5 @@ Future<void> showDetailDialog(
                 ),
             ],
           ),
-        ),
-      ),
-    ),
-  );
+      );
 }

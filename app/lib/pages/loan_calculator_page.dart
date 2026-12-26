@@ -1,3 +1,4 @@
+import '../glass.dart';
 import 'package:flutter/material.dart';
 
 import '../design.dart';
@@ -112,7 +113,7 @@ class _LoanCalculatorPageState extends State<LoanCalculatorPage> {
     final f = NumberFormat('#,##0.00');
 
     return Scaffold(
-      appBar: AppBar(title: const Text('贷款计算器')),
+      appBar: GlassAppBar(title: const Text('贷款计算器')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [

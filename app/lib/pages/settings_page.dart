@@ -1,3 +1,4 @@
+import '../glass.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -80,20 +81,14 @@ class _SettingsPageState extends State<SettingsPage> {
     final theme = context.watch<ThemeController>();
     final unreadCount = notify.unreadCount;
     return Scaffold(
-      appBar: AppBar(title: const Text('设置')),
+      appBar: GlassAppBar(title: const Text('设置')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
           // ── 账号卡片（独立卡，仿参考图顶部服务卡）──
-          Container(
-            decoration: BoxDecoration(
-              color: Design.panel(context),
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: Design.hairline(context), width: 0.6),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
+          GlassPanel(
+            padding: const EdgeInsets.all(16),
+            child: Row(
                 children: [
                   // 用 AccountAvatar：有头像图（网络/data URI）就显示图，否则首字兜底
                   AccountAvatar(
@@ -130,7 +125,6 @@ class _SettingsPageState extends State<SettingsPage> {
                       onPressed: () => context.push('/security')),
                 ],
               ),
-            ),
           ),
 
           // ── 通用 ──
@@ -336,13 +330,9 @@ class _GroupCard extends StatelessWidget {
       }
       rows.add(children[i]);
     }
-    return Container(
-      decoration: BoxDecoration(
-        color: Design.panel(context),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Design.hairline(context), width: 0.6),
-      ),
-      clipBehavior: Clip.antiAlias,
+    // 烟色玻璃分组卡（半透渐变 + 1px 高光描边）
+    return GlassPanel(
+      padding: EdgeInsets.zero,
       child: Column(children: rows),
     );
   }
@@ -683,7 +673,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
+      appBar: GlassAppBar(
         title: const Text('通知中心'),
         actions: [
           if (_unreadCount > 0)
@@ -1005,7 +995,7 @@ class _UserManagementPageState extends State<UserManagementPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('用户管理')),
+      appBar: GlassAppBar(title: const Text('用户管理')),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : !_hasFamily

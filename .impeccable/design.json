@@ -1,0 +1,489 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-26T19:10:00+08:00",
+  "title": "Design System: 永远富裕 KeepRich — 星夜玻璃 Starlit Glass",
+  "extensions": {
+    "colorMeta": {
+      "night-0": {
+        "role": "neutral",
+        "displayName": "夜空墨蓝 · 底",
+        "canonical": "#0A0A10",
+        "tonalRamp": [
+          "#0A0A10",
+          "#12101A",
+          "#1A1520",
+          "#22202A",
+          "#2C2A36",
+          "#3A3846",
+          "#4A4856",
+          "#5A5866"
+        ]
+      },
+      "night-1": {
+        "role": "neutral",
+        "displayName": "夜空墨蓝 · 中",
+        "canonical": "#12101A",
+        "tonalRamp": [
+          "#0A0A10",
+          "#12101A",
+          "#1A1520",
+          "#242030",
+          "#302C3E",
+          "#3F3B4E",
+          "#504C60",
+          "#626074"
+        ]
+      },
+      "night-2": {
+        "role": "neutral",
+        "displayName": "夜空墨蓝 · 底光",
+        "canonical": "#1A1520",
+        "tonalRamp": [
+          "#0A0A10",
+          "#12101A",
+          "#1A1520",
+          "#281F2C",
+          "#382C3C",
+          "#493C4E",
+          "#5C4F62",
+          "#706478"
+        ]
+      },
+      "gold": {
+        "role": "primary",
+        "displayName": "财富金",
+        "canonical": "#FFC65C",
+        "tonalRamp": [
+          "#1E1608",
+          "#3A2A0E",
+          "#5E4214",
+          "#8A621C",
+          "#B88526",
+          "#DDA638",
+          "#FFC65C",
+          "#FFE3A3"
+        ]
+      },
+      "gold-deep": {
+        "role": "primary",
+        "displayName": "深金",
+        "canonical": "#C79A4B",
+        "tonalRamp": [
+          "#1A1206",
+          "#2F210C",
+          "#4A3412",
+          "#66491A",
+          "#866222",
+          "#A67E2F",
+          "#C79A4B",
+          "#E6C47F"
+        ]
+      },
+      "action-blue": {
+        "role": "primary",
+        "displayName": "操作蓝",
+        "canonical": "#0A84FF",
+        "tonalRamp": [
+          "#041526",
+          "#082A47",
+          "#0A3F6B",
+          "#0A5690",
+          "#0A6DB8",
+          "#0A84FF",
+          "#4FA8FF",
+          "#A8D4FF"
+        ]
+      },
+      "action-blue-light": {
+        "role": "primary",
+        "displayName": "操作蓝 · 浅色主题",
+        "canonical": "#0071EC",
+        "tonalRamp": [
+          "#031626",
+          "#062C4A",
+          "#08436F",
+          "#0A5A93",
+          "#0A6FBC",
+          "#0071EC",
+          "#4D9CFF",
+          "#A6CCFF"
+        ]
+      },
+      "gain-red": {
+        "role": "secondary",
+        "displayName": "收入红",
+        "canonical": "#FF726D",
+        "tonalRamp": [
+          "#2A0B0A",
+          "#4D1614",
+          "#74211E",
+          "#9C2D29",
+          "#C43A35",
+          "#E1504A",
+          "#FF726D",
+          "#FFB3B0"
+        ]
+      },
+      "loss-green": {
+        "role": "secondary",
+        "displayName": "支出绿",
+        "canonical": "#52D49A",
+        "tonalRamp": [
+          "#082318",
+          "#0E3E2B",
+          "#165B3F",
+          "#1E7A55",
+          "#2A9A6C",
+          "#3CBB84",
+          "#52D49A",
+          "#A6EFD0"
+        ]
+      },
+      "ink-text": {
+        "role": "neutral",
+        "displayName": "墨白文字",
+        "canonical": "#F7F4ED",
+        "tonalRamp": [
+          "#2A2823",
+          "#45423A",
+          "#625E53",
+          "#807B6E",
+          "#9E9A8C",
+          "#C2BFB2",
+          "#F7F4ED",
+          "#FFFFFF"
+        ]
+      },
+      "ink-dim": {
+        "role": "neutral",
+        "displayName": "暖灰次文字",
+        "canonical": "#B9B6AE",
+        "tonalRamp": [
+          "#262520",
+          "#3E3C35",
+          "#57554C",
+          "#706E64",
+          "#8B887D",
+          "#A29F95",
+          "#B9B6AE",
+          "#DEDCD5"
+        ]
+      },
+      "glass-dark": {
+        "role": "neutral",
+        "displayName": "浮层磨砂底 65%",
+        "canonical": "#A612121C",
+        "tonalRamp": [
+          "#0A0A10",
+          "#12121C",
+          "#1A1A26",
+          "#242434",
+          "#303044",
+          "#3E3E56",
+          "#50506A",
+          "#666680"
+        ]
+      },
+      "glass-dark-strong": {
+        "role": "neutral",
+        "displayName": "浮层磨砂底 76%",
+        "canonical": "#C212121C",
+        "tonalRamp": [
+          "#0A0A10",
+          "#12121C",
+          "#1A1A26",
+          "#242434",
+          "#303044",
+          "#3E3E56",
+          "#50506A",
+          "#666680"
+        ]
+      },
+      "glass-panel-top": {
+        "role": "neutral",
+        "displayName": "烟色面板顶",
+        "canonical": "#CC1D1D29",
+        "tonalRamp": [
+          "#0C0C12",
+          "#14141C",
+          "#1D1D29",
+          "#282836",
+          "#343446",
+          "#434358",
+          "#56566E",
+          "#6E6E88"
+        ]
+      },
+      "glass-panel-bottom": {
+        "role": "neutral",
+        "displayName": "烟色面板底",
+        "canonical": "#B312121B",
+        "tonalRamp": [
+          "#09090E",
+          "#12121B",
+          "#1B1B26",
+          "#262633",
+          "#333343",
+          "#424254",
+          "#555569",
+          "#6C6C82"
+        ]
+      },
+      "paper-bg": {
+        "role": "neutral",
+        "displayName": "浅色纸白底",
+        "canonical": "#F2F2F7",
+        "tonalRamp": [
+          "#3A3A42",
+          "#55555E",
+          "#70707A",
+          "#8C8C96",
+          "#A8A8B2",
+          "#C6C6CE",
+          "#F2F2F7",
+          "#FFFFFF"
+        ]
+      },
+      "paper-panel": {
+        "role": "neutral",
+        "displayName": "浅色面板",
+        "canonical": "#F8F8FC",
+        "tonalRamp": [
+          "#3C3C44",
+          "#57575F",
+          "#72727B",
+          "#8E8E97",
+          "#AAAAb3",
+          "#C8C8D0",
+          "#F8F8FC",
+          "#FFFFFF"
+        ]
+      },
+      "paper-ink": {
+        "role": "neutral",
+        "displayName": "浅色墨字",
+        "canonical": "#17171D",
+        "tonalRamp": [
+          "#17171D",
+          "#26262E",
+          "#383840",
+          "#4C4C55",
+          "#62626C",
+          "#7A7A85",
+          "#94949F",
+          "#B0B0BA"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display · 总财富",
+        "purpose": "总览页总财富大数字，唯一 42px 主角，等宽数字。"
+      },
+      "big-number": {
+        "displayName": "Big Number · 弹窗主角",
+        "purpose": "明细弹窗里的金额与百分比。"
+      },
+      "title": {
+        "displayName": "Title · 标题",
+        "purpose": "页面 / 弹窗 / 区块标题。"
+      },
+      "body": {
+        "displayName": "Body · 正文",
+        "purpose": "列表行、桶名、表单内容。"
+      },
+      "subtitle": {
+        "displayName": "Subtitle · 次说明",
+        "purpose": "列表副标题、说明文字。"
+      },
+      "label": {
+        "displayName": "Label · 分组小标",
+        "purpose": "SectionHeader、口径小标。"
+      },
+      "caption": {
+        "displayName": "Caption · 注解",
+        "purpose": "辅助说明与进度条两侧数字。"
+      }
+    },
+    "shadows": [
+      {
+        "name": "glass-float-dark",
+        "value": "0 14px 30px rgba(0,0,0,0.46)",
+        "purpose": "深色模式下浮层玻璃（顶栏除外）、底栏胶囊、弹窗、登录卡的外阴影。"
+      },
+      {
+        "name": "glass-float-light",
+        "value": "0 10px 24px rgba(26,26,46,0.10)",
+        "purpose": "浅色模式下浮层玻璃的外阴影。"
+      },
+      {
+        "name": "panel-gloss",
+        "value": "inset 0 1px 0 rgba(255,255,255,0.22)",
+        "purpose": "烟色玻璃面板顶部 1px 内高光（由 _GlassFinish 用渐变描边实现）。"
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-expo-out",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "进入 / 落位：导航指示滑动、数字滚动、首屏交错、弹层淡入。"
+      },
+      {
+        "name": "ease-standard",
+        "value": "cubic-bezier(0.33, 1, 0.68, 1)",
+        "purpose": "按压回弹、图标缩放、文字颜色过渡（Cubic easeOutCubic）。"
+      },
+      {
+        "name": "duration-fast",
+        "value": "120ms",
+        "purpose": "按压缩放反馈（0.97 / 0.94）。"
+      },
+      {
+        "name": "duration-base",
+        "value": "200ms",
+        "purpose": "图标缩放 1.08、文字颜色切换。"
+      },
+      {
+        "name": "duration-nav",
+        "value": "260ms",
+        "purpose": "底部导航选中胶囊滑动。"
+      },
+      {
+        "name": "duration-slow",
+        "value": "320ms",
+        "purpose": "首屏交错入场、tab 切换淡入 + 6px 上浮。"
+      },
+      {
+        "name": "duration-countup",
+        "value": "560ms",
+        "purpose": "总财富数字 0 → 实际值滚动。"
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "wide-rail",
+        "value": "720px",
+        "purpose": "底部导航切换为玻璃 NavigationRail。"
+      },
+      {
+        "name": "wide-extended",
+        "value": "1024px",
+        "purpose": "NavigationRail extended 展开标签。"
+      }
+    ],
+    "backdrop": [
+      {
+        "name": "glass-blur",
+        "value": "blur(22px) saturate(1.8)",
+        "purpose": "所有 FrostedGlass 浮层的 BackdropFilter（ImageFilter.compose）。"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Glass App Bar",
+      "kind": "nav",
+      "refersTo": "glass-appbar",
+      "description": "真磨砂顶栏，替代所有页面 AppBar。",
+      "html": "<header class=\"ds-appbar\"><button class=\"ds-back\" aria-label=\"返回\">‹</button><h1>总览</h1></header>",
+      "css": ".ds-appbar{display:flex;align-items:center;gap:12px;height:56px;padding:0 8px 0 16px;color:#F7F4ED;background:rgba(14,14,22,0.56);backdrop-filter:blur(22px) saturate(1.8);-webkit-backdrop-filter:blur(22px) saturate(1.8);border-bottom:1px solid rgba(255,255,255,0.12);font-family:'Noto Sans SC',sans-serif}.ds-appbar h1{font-size:20px;font-weight:600;margin:0}.ds-back{width:48px;height:48px;border:0;background:transparent;color:#F7F4ED;font-size:26px;border-radius:24px}.ds-back:active{transform:scale(.97)}"
+    },
+    {
+      "name": "Bottom Nav Capsule",
+      "kind": "nav",
+      "refersTo": "bottom-nav-capsule",
+      "description": "悬浮磨砂玻璃底栏 + 滑动选中胶囊 + 中间蓝玻璃球。",
+      "html": "<nav class=\"ds-nav\"><span class=\"ds-nav-pill\"></span><a class=\"ds-nav-item is-active\">总览</a><a class=\"ds-nav-item\">未来</a><span class=\"ds-nav-gap\"></span><a class=\"ds-nav-item\">记账</a><a class=\"ds-nav-item\">设置</a></nav>",
+      "css": ".ds-nav{position:relative;display:flex;align-items:center;height:64px;margin:0 16px 12px;border-radius:32px;background:rgba(18,18,28,0.76);backdrop-filter:blur(22px) saturate(1.8);-webkit-backdrop-filter:blur(22px) saturate(1.8);box-shadow:0 14px 30px rgba(0,0,0,.46),inset 0 1px 0 rgba(255,255,255,.22);font-family:'Noto Sans SC',sans-serif}.ds-nav-item{flex:1;text-align:center;font-size:11.5px;color:#B9B6AE;text-decoration:none}.ds-nav-item.is-active{color:#7CC0FF;font-weight:600}.ds-nav-gap{width:20%}.ds-nav-pill{position:absolute;left:5%;width:16%;top:9px;bottom:9px;border-radius:22px;background:rgba(10,132,255,.18);border:1px solid rgba(10,132,255,.32);transition:transform .26s cubic-bezier(.16,1,.3,1)}"
+    },
+    {
+      "name": "Glass Panel",
+      "kind": "card",
+      "refersTo": "glass-panel",
+      "description": "烟色玻璃内容面板：半透渐变 + 1px 高光描边，不做逐卡模糊。",
+      "html": "<section class=\"ds-panel\"><p class=\"ds-panel-label\">可用资金</p><p class=\"ds-panel-row\"><span>本月可消费</span><b>3,280.00</b></p></section>",
+      "css": ".ds-panel{padding:18px;border-radius:20px;background:linear-gradient(135deg,rgba(29,29,41,.80),rgba(18,18,27,.70));border:1px solid rgba(255,255,255,.18);box-shadow:0 14px 30px rgba(0,0,0,.46);color:#F7F4ED;font-family:'Noto Sans SC',sans-serif}.ds-panel-label{font-size:12px;font-weight:600;letter-spacing:.6px;color:#B9B6AE;margin:0 0 8px}.ds-panel-row{display:flex;justify-content:space-between;margin:0;font-size:15px}.ds-panel-row b{font-variant-numeric:tabular-nums;font-weight:600}"
+    },
+    {
+      "name": "Wealth Number",
+      "kind": "custom",
+      "refersTo": "wealth-number",
+      "description": "总览页主角：金色 42px 等宽总财富数字，进入时 560ms 从 0 滚到位。",
+      "html": "<div class=\"ds-wealth\"><span class=\"ds-wealth-cap\">家庭总财富</span><strong class=\"ds-wealth-num\">¥ 582,140.32</strong></div>",
+      "css": ".ds-wealth{font-family:'Noto Sans SC',sans-serif}.ds-wealth-cap{font-size:12px;font-weight:600;letter-spacing:.6px;color:#B9B6AE}.ds-wealth-num{display:block;margin-top:12px;font-size:42px;line-height:1.05;font-weight:700;letter-spacing:-1.6px;color:#FFC65C;font-variant-numeric:tabular-nums}"
+    },
+    {
+      "name": "Detail Dialog",
+      "kind": "card",
+      "refersTo": "detail-dialog",
+      "description": "真磨砂明细弹窗：26px 圆角、图标标题、主次按钮。",
+      "html": "<div class=\"ds-dialog\"><div class=\"ds-dialog-head\"><span class=\"ds-dialog-icon\">◈</span><h2>消费额度明细</h2></div><div class=\"ds-dialog-hero\"><span>当前余额</span><b>3,280.00</b></div><button class=\"ds-dialog-primary\">去记账</button></div>",
+      "css": ".ds-dialog{width:min(420px,88vw);padding:18px;border-radius:26px;background:rgba(18,18,28,.76);backdrop-filter:blur(22px) saturate(1.8);-webkit-backdrop-filter:blur(22px) saturate(1.8);border:1px solid rgba(255,255,255,.22);box-shadow:0 14px 30px rgba(0,0,0,.46);color:#F7F4ED;font-family:'Noto Sans SC',sans-serif}.ds-dialog-head{display:flex;align-items:center;gap:10px}.ds-dialog-icon{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:rgba(10,132,255,.14);color:#4DA3FF}.ds-dialog-hero{margin:14px 0;padding:12px 14px;border-radius:14px;background:rgba(34,34,48,.6);border:1px solid rgba(255,198,92,.35)}.ds-dialog-hero b{display:block;font-size:30px;font-weight:600;color:#FFC65C;font-variant-numeric:tabular-nums}.ds-dialog-primary{width:100%;height:46px;border:0;border-radius:14px;background:#0A84FF;color:#fff;font-size:16px;font-weight:600}.ds-dialog-primary:active{transform:scale(.97)}"
+    },
+    {
+      "name": "Login Glass Card",
+      "kind": "card",
+      "refersTo": "login-card",
+      "description": "登录 / 注册页的磨砂玻璃卡，24–26px 圆角，浮在的星空上。",
+      "html": "<div class=\"ds-login\"><h2>让财务透明，资产永存</h2><button class=\"ds-login-btn\">登录</button></div>",
+      "css": ".ds-login{padding:24px 24px 20px;border-radius:26px;background:rgba(20,20,30,.84);backdrop-filter:blur(22px) saturate(1.8);-webkit-backdrop-filter:blur(22px) saturate(1.8);border:1px solid rgba(255,255,255,.22);box-shadow:0 14px 30px rgba(0,0,0,.46);color:#F7F4ED;font-family:'Noto Sans SC',sans-serif}.ds-login h2{text-align:center;font-size:20px;color:#FFC65C}.ds-login-btn{width:100%;height:48px;border:0;border-radius:14px;background:#0A84FF;color:#fff;font-weight:600}"
+    },
+    {
+      "name": "FAB Add",
+      "kind": "button",
+      "refersTo": "fab-add",
+      "description": "记账页右下角圆形悬浮按钮（保持 FloatingActionButton 类型）。",
+      "html": "<button class=\"ds-fab\" aria-label=\"记一笔\">＋</button>",
+      "css": ".ds-fab{width:56px;height:56px;border-radius:50%;border:0;background:#1476E8;color:#fff;font-size:26px;box-shadow:0 6px 16px rgba(0,0,0,.35);transition:transform .12s}.ds-fab:active{transform:scale(.94)}"
+    },
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "wealth-number",
+      "description": "M3 FilledButton：操作蓝底白字，高 44–48dp，14px 圆角。",
+      "html": "<button class=\"ds-btn-primary\">保存</button>",
+      "css": ".ds-btn-primary{height:44px;padding:0 20px;border:0;border-radius:14px;background:#0A84FF;color:#fff;font-size:17px;font-weight:600;font-family:'Noto Sans SC',sans-serif;transition:transform .12s}.ds-btn-primary:active{transform:scale(.97)}.ds-btn-primary:disabled{opacity:.5}"
+    }
+  ],
+  "narrative": {
+    "northStar": "夜空下的一块冷玻璃",
+    "overview": "App 的最底层永远是那张用户亲自定下的静态金色星空（HourglassSandBackground / StarFieldPainter：深墨蓝渐变 #0A0A10 → #12101A → #1A1520 + 110 颗左右金色星尘，一次绘制、零重绘）。在这片星空之上，只有浮层——顶栏、底部导航胶囊、侧栏、明细弹窗、底部弹层、登录 / 注册卡、中间无顾虑单笔球——是真正被磨砂的玻璃（dart:ui BackdropFilter：blur σ=22 + saturate 1.8）；内容区是烟色玻璃面板：半透渐变 + 1px 顶部高光描边 + 柔和偏移阴影，不做逐卡模糊，保证滚动帧率。",
+    "keyCharacteristics": [
+      "星空是底，玻璃是壳，烟色面板是内容；三层分明，不把模糊铺满正文。",
+      "金 = 财富数字与标识；蓝 = 操作；红 = 收入 / 上涨；绿 = 支出 / 下跌（国内习惯）。",
+      "一屏一个主角：总财富大数字（42px 等宽）与「本月还能花多少」。",
+      "Material 3 结构（返回手势、edge-to-edge insets、≥48dp 触控目标、sp 字号）由 AppTheme 负责；视觉世界由 Design + Glass 负责。"
+    ],
+    "rules": [
+      {
+        "name": "The Glass-Only-On-Floats Rule",
+        "body": "只有浮层用 FrostedGlass（真 BackdropFilter）；正文卡片一律 GlassPanel（烟色渐变 + 高光描边），不在滚动列表里逐卡模糊。",
+        "section": "colors"
+      },
+      {
+        "name": "The Gold-Is-Wealth Rule",
+        "body": "金色只出现在财富数字、储蓄桶、品牌标识与登录页标题；普通按钮、选中态、链接一律用蓝色系。",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Do 把磨砂 FrostedGlass 限制在浮层（顶栏、底栏、弹层、弹窗、登录卡、中间球、记账切换条）。",
+      "Do 正文卡片用 GlassPanel / SoftPanel / 半透 Card；颜色用 Glass.*Of(context)、Design.*(context) 令牌。",
+      "Do 动效只动 transform / opacity；时长 120 / 200 / 260 / 320ms，曲线 Cubic(0.16, 1, 0.3, 1) 或 easeOutCubic。",
+      "Do 保留 HourglassSandBackground 静态金色星空（无动态背景），深色页面 Scaffold 透明让星空透出。",
+      "Do 尊重 MediaQuery.disableAnimationsOf(context) 与系统字体缩放（sp）；触控目标 ≥ 48dp。"
+    ],
+    "donts": [
+      "Don't 在滚动列表里逐卡使用 BackdropFilter。",
+      "Don't 把动态背景、粒子、星空闪烁加回背景。",
+      "Don't 用金色做普通按钮 / 选中态；金色只属于财富数字与品牌标识。",
+      "Don't 使用零偏移彩色光环阴影、渐变文字或 emoji 当图标（图标统一 Material Icons）。",
+      "Don't 用弹跳 / 弹性曲线（bounce / elastic）做默认转场；退出要比进入快。"
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "71fec3825657e283d8ba727a771c407fcc4b37c55c80adaa5aee1b0609de5fd9"
+  }
+}
