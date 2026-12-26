@@ -91,3 +91,4 @@ cloud/finance-server/apk/
 cloud/finance-server/web/
 cloud/finance-server/finance-app-x64
 cloud/finance-server/finance-app-arm64
+docs/backups/*.db

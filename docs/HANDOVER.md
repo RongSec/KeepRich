@@ -1,6 +1,6 @@
 # KeepRich（永远富裕）· 交接手册
 
-> 交接时间：**2026-12-26** ｜ 项目根目录：`/Users/rongsec/Developer/finance`
+> 交接时间：**2026-12-26**（2026-12-27 更新：生产迁至自建服务器 `http://121.36.201.122:28080`） ｜ 项目根目录：`/Users/rongsec/Developer/finance`
 > 当前版本：**v1.1.0**（`1.1.0+83`，2026-12-16 发版；云端已部署，含之后新增的外部访问密钥后端）
 > 仓库：`https://github.com/RongSec/KeepRich`（**PUBLIC**，默认分支 `main`）
 > 凭证：**真实值不在本文件** → 见本机 `docs/CREDENTIALS.local.md`（不入库）；清单与说明见 `docs/CREDENTIALS.md`
@@ -14,7 +14,7 @@
 | --- | --- |
 | 产品 | 个人 / 家庭双空间记账 + 财务规划（四桶模型、大件计划、贷款、投资、未来财务） |
 | 技术栈 | Flutter（App + 管理后台）+ Go 1.26（Gin + GORM）+ 云服务 PostgREST 数据库 |
-| 生产地址 | `https://keeprich-finance.app.workbuddy.host`（请求必带 sharecode，见凭证） |
+| 生产地址 | **2026-12-27 起**：自建服务器 `http://121.36.201.122:28080`（SQLite + systemd，部署在 `/opt/keeprich`，无 sharecode）；旧云端 `https://keeprich-finance.app.workbuddy.host` 已停写保留作回滚（见凭证 §0） |
 | 主应用 Web | `https://keeprich-finance.app.workbuddy.host/?sharecode=<sharecode>` |
 | 管理后台 | `https://keeprich-finance.app.workbuddy.host/admin/?sharecode=<sharecode>` |
 | 云应用 / 云服务 | appId `wbapp_y6guj7h419fuquBPApQZYO`（永远富裕）；resourceId `wbcs_gsP5OQ5xmwRlYSO5Fyh2DB` |
@@ -212,7 +212,9 @@ bash scripts/verify_deploy.sh
 
 ---
 
-## 5. 云端生产环境
+> **2026-12-27 起生产已切到自建服务器**：App 服务端地址填 `http://121.36.201.122:28080`；云端 2026-12-27 00:14:33 快照已全量迁入并 21/21 表核对一致；旧云托管保留停写作回滚。连接与运维细节见 `CREDENTIALS.local.md` §0。
+
+## 5. 云端生产环境（旧 · 已停写）
 
 ### 5.1 地址与云资源
 
