@@ -5,7 +5,7 @@
 | 文档类型 | 增量设计（只描述 v0.4.0 相对 v0.3.1 的变更，存量设计不重复） |
 | 基线 | v0.3.1（0.3.1+4）/ `main @ f1e481f` |
 | 目标版本 | v0.4.0（0.4.0+5） |
-| 上游文档 | `docs/prd/PRD_v0.4.0_incremental.md`、`docs/HANDOVER.md` |
+| 上游文档 | `docs/prd/PRD_v0.4.0_incremental.md`、`docs/archive/HANDOVER-2026-11-09.md` |
 | 云应用 | `wbapp_y6guj7h419fuquBPApQZYO` → `https://keeprich-finance.app.workbuddy.host` |
 | 设计者 | 高见远（架构师） |
 

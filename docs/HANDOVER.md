@@ -1,215 +1,394 @@
-# KeepRich 项目交接文档
+# KeepRich（永远富裕）· 交接手册
 
-> 交接时间：2026-11-09 · 项目根目录：`/Users/rongsec/Developer/finance`
-> 当前版本：**v0.5.0（0.5.0+7）**，已发布到本账号新云应用，QA 22/22 通过。
-> 历史版本：v0.4.1（修 App 内更新 403）、v0.4.0（云端快照持久化）、v0.3.1（旧账号 `family-finance-34705`，已停用）
-> **安全提示**：本文含开发/演示口令与密钥路径。若要随仓库交接，先把「账号口令 / MySQL 与 JWT 开发密钥 / 分享码」替换为占位符再提交；或加入 `.gitignore`，通过单独的安全通道传递。
+> 交接时间：**2026-12-26** ｜ 项目根目录：`/Users/rongsec/Developer/finance`
+> 当前版本：**v1.1.0**（`1.1.0+83`，2026-12-16 发版；云端已部署，含之后新增的外部访问密钥后端）
+> 仓库：`https://github.com/RongSec/KeepRich`（**PUBLIC**，默认分支 `main`）
+> 凭证：**真实值不在本文件** → 见本机 `docs/CREDENTIALS.local.md`（不入库）；清单与说明见 `docs/CREDENTIALS.md`
+> 历史交接（v0.5.0 时期）：`docs/archive/HANDOVER-2026-11-09.md`
 
 ---
 
-## 零·A、v0.5.0 增量（2026-11-09 晚，最新版本）
+## 0. 一页速览
 
 | 项 | 值 |
-|----|----|
-| 会话 | **24 小时「不活跃」才失效**，持续使用自动续期；access 短期 + refresh 轮换（120s 宽限）；老客户端 legacy 分支不轮换 |
-| 登录 | 登录页三段式「默认账号头像/昵称/用户名 → 登录 → 切换用户」；点登录走指纹，未开通/连错 3 次降级密码；本机最多记 5 个账号 |
-| 安全 | **本机不再存明文密码**（`biometric.dart` 已删），改服务端签发的设备授权凭据，可按设备撤销 |
-| 注册 | **管理员邀请码**（一次性、默认 7 天、可撤销），**不自动绑定家庭**；字段 `邀请码/用户名/昵称/密码/确认密码/邮箱(选填)` |
-| 账号规则 | 用户名仅英文（字母开头、4~20、唯一、小写归一）＝登录凭证；昵称 1~16 字中英文＝App/家庭内显示；邮箱不验证不唯一 |
-| 上线前置 | **发布后必须先用 admin 生成邀请码**（`scripts/invite-codes.sh gen` 或 `POST /api/admin/invite-codes`），否则新用户无法注册 |
-| 活跃账号 | `admin/admin123456` 与用户自建的 `2807489122@qq.com`；`alice/bob/test/webuser` 在迁移包里本就是**软删账号**，登录失败属正常 |
-| 文档 | `docs/prd/PRD_v0.5.0_incremental.md`、`docs/design/DESIGN_v0.5.0_incremental.md`、`docs/RELEASE.md` |
-| 已知 backlog | 无指纹设备主按钮显示「输入密码登录」（口径待定）、存量大写用户名大小写敏感、sync.sh 把 go 指令反向升到 1.26 |
+| --- | --- |
+| 产品 | 个人 / 家庭双空间记账 + 财务规划（四桶模型、大件计划、贷款、投资、未来财务） |
+| 技术栈 | Flutter（App + 管理后台）+ Go 1.26（Gin + GORM）+ 云服务 PostgREST 数据库 |
+| 生产地址 | `https://keeprich-finance.app.workbuddy.host`（请求必带 sharecode，见凭证） |
+| 主应用 Web | `https://keeprich-finance.app.workbuddy.host/?sharecode=<sharecode>` |
+| 管理后台 | `https://keeprich-finance.app.workbuddy.host/admin/?sharecode=<sharecode>` |
+| 云应用 / 云服务 | appId `wbapp_y6guj7h419fuquBPApQZYO`（永远富裕）；resourceId `wbcs_gsP5OQ5xmwRlYSO5Fyh2DB` |
+| 数据持久化 | 云服务数据库表 `finance_snapshot(id=1)` 为**唯一事实源**（服务端 SQLite 只是运行期副本） |
+| 部署方式 | `bash cloud/sync.sh` 产出 `cloud/finance-server` → WorkBuddy 发布能力部署（**用预编译二进制启动**，参数见 §5.4） |
+| 分发方式 | GitHub Releases（APK，正式签名）+ 云服务端 `/api/app/download` 兜底；Web 主动刷新 |
+| App 形态 | Android（Flutter，主）+ Web；包名 `com.yourname.family_finance_app` |
+| 本机工具链 | Flutter 3.50.1（CI 固定 3.47.8）、Dart 3.14、Go 1.27.5（CI 1.26.x）、JDK 17（必须，`scripts/ensure_jdk17.sh`）、Docker、gh CLI（`RongSec`） |
+| 当前活跃账号 | `admin`（管理员）、`niki0246`、`vtest`；活跃家庭「贝之家」（家庭码以 `/api/family` 为准） |
+| 当前数据量 | 20 张表 / 362 笔记账 / 11 个用户（含软删）/ 20 条大件计划 / 182 条通知（快照 `updated_at` 2026-12-26T13:40:07+08:00） |
 
 ---
 
-## 零、v0.4.0 现状（2026-11-09 账号迁移后，**访问地址与云服务以此为准**）
+## 1. 系统架构
 
-| 项 | 值 |
-|----|----|
-| 主应用 Web | `https://keeprich-finance.app.workbuddy.host/?sharecode=A2OVQW6LVY` |
-| 管理后台 | `https://keeprich-finance.app.workbuddy.host/admin/?sharecode=A2OVQW6LVY` |
-| 云应用 | appId `wbapp_y6guj7h419fuquBPApQZYO`（名称「永远富裕」），resourceId `wbcs_gsP5OQ5xmwRlYSO5Fyh2DB` |
-| 旧应用（已停用，勿再用） | appId `wbapp_Wb18t2EDvXDMyVcNeOC4nZ` / `family-finance-34705.app.workbuddy.host`（属**另一个账号**，本账号无权发布） |
-| 数据持久化 | **云端快照 `finance_snapshot(id=1)` 为唯一事实源**；服务启动自动拉取、写操作后 1.5s 防抖自动推送、SIGTERM 前 flush |
-| 快照密钥 | `cloud/secrets/cloudsync.local.yaml`（**不入库**，`sync.sh` 复制到部署目录）；env `CLOUD_SYNC_*` 可覆盖 |
-| 账号口令 | `admin/admin123456`（SeedAdmin 口径）；`webuser/KeepRich@2026`（迁移时重置）；`alice`/`bob`/`test` 保留原密码 |
-| 数据规模（迁移后） | 160 笔账 / 5 用户 / 4 家庭 / 19 条大件计划 / 16 笔公积金贷 / 428 条审计（审计与错误上报**不进快照**） |
-| 发版 | 已打 `v0.4.0` tag；APK 版本 `0.4.0+5`，云端分包 versionCode `2005` |
+### 1.1 组件
 
-**迁移期踩过的两个平台坑（下一次换账号会再遇到）**：
-1. 目录 → 应用的绑定**不在仓库里**，存在 `~/.workbuddy/cloudstudio-deploy-history/*.json`（字段 `absolutePath` → `appId`）。只改 `.genie` / `.workbuddy/applications.yaml` 不够，会一直报 `SITES_ACCOUNT_MISMATCH`；需要先备份再清掉该目录的旧记录，然后显式传新 `appId` 发布。
-2. 云服务激活时 `applicationMode=create` 需要 `domainPrefix`，且会话内**同名应用会冲突**（旧账号的「家庭财务系统」已占用该名），新账号改名「永远富裕」才建成功。
+| 目录 | 技术 | 职责 |
+| --- | --- | --- |
+| `app/` | Flutter 3.47.8（Android + Web） | 主应用。**本地优先**：`LocalLedger` + `ApiCache` + `OfflineQueue`，断网可看可记，联网静默补发；uid 身份（`X-Finance-UID`） |
+| `admin/` | Flutter Web | 管理后台（用户 / 家庭 / 审计 / 错误 / 邀请码 / 版本 / 备份 / 云同步运维），`--base-href=/admin/` |
+| `backend/` | Go 1.26 + Gin + GORM | 业务 API（`/api/**`）、会话/邀请码/设备、云快照同步 `internal/cloudsync`、月末自动补存 `internal/services/month_end.go`、备份 `internal/backup`；本地 MySQL，云端 SQLite（`-tags sqlite` 等价） |
+| `cloud/` | 部署脚本 + 部署目录 | `cloud/sync.sh` 生成 `cloud/finance-server`（Linux 双架构二进制 + Web + admin + APK + sidecar）；`cloud/secrets/` 放不进库的云密钥 |
+| `deploy/` + `docker-compose.yml` | MySQL 8 + Nginx + 后端/前端容器 | 自有服务器一键部署方案（`docs/MIGRATION.md` 场景 C） |
+| `.github/workflows/` | Actions | `ci.yml`（构建/分析）、`release.yml`（tag → APK + Release）、`images.yml`（tag/手动 → GHCR 镜像）、`deploy.yml`（遗留手动 SSH 部署，未配 Secrets） |
+| `scripts/` | bash/python | 见 §2.2 |
+| `docs/` | Markdown | 见 `docs/README.md` |
 
-**数据接续**：迁移包 `docs/backups/finance-migration-restore.json`（不入库）含 admin/alice/bob/test 的真实 bcrypt 哈希（来自曾被误提交的旧 `data/finance.db`），`webuser` 为空需重置。接续命令见 `docs/design/DESIGN_v0.4.0_incremental.md` §2.F，核心为 `POST /api/admin/backup/restore` + `force=true`（时间闸门下必须先 force）。
+### 1.2 数据流
+
+```
+┌──────────── App（Android / Web）────────────┐
+│ LocalLedger（服务端快照 + 离线队列叠加）      │
+│ ApiCache（GET 内存快照，本地优先）            │
+│ OfflineQueue（断网写入，启动/回前台/20s 补发） │
+│ 身份：X-Finance-UID（uid 即身份）             │
+└───────────────┬─────────────────────────────┘
+                │ HTTPS（云端必带 sharecode）
+                ▼
+┌──────── Go 后端（cloud/finance-server 或 docker）┐
+│ Gin 路由 /api/**                                  │
+│ 鉴权顺序：X-Finance-Key(API Key) → X-Finance-UID  │
+│           → X-Finance-Token / Authorization(JWT)  │
+│ 运行期库：SQLite（云）/ MySQL（本地·自建）          │
+│ cloudsync：启动拉取 → 写后 1.5s 防抖推送 →        │
+│             SIGTERM 前 flush                       │
+└───────────────┬──────────────────────────────────┘
+                │ GET/POST/PATCH + x-wb-webapp-access-key（不带 Origin）
+                ▼
+┌──────── WorkBuddy 云服务（数据库 PostgREST）──────┐
+│ finance_snapshot(id=1)  payload=整库 JSON 快照     │
+│ 20 张业务表（audit_logs / error_reports 不入快照）  │
+│ 另有 api_tokens / auth_sessions 等状态表（新增）    │
+└────────────────────────────────────────────────────┘
+```
+
+关键事实：
+
+- **云数据库 `finance_snapshot(id=1)` 是唯一事实源**。Go 服务端每次启动先拉快照覆盖本地 SQLite；之后所有写操作经防抖推送回快照；沙箱重启/重部署后靠快照自动恢复。
+- 服务端 `cloudsync` 走裸 HTTP（`backend/internal/cloudsync/client.go`）：只发 `x-wb-webapp-access-key`，**不发 Origin/Referer**（Origin 不匹配会 403）；不支持 DELETE（网关 401）；PATCH 返回 204；`updated_at` 由客户端写入。
+- App 本地优先：`ApiClient.onRequest` GET 命中缓存直接返回 + 后台刷新；写操作本地乐观 + 入 `OfflineQueue`，启动/回前台/每 20s `syncPending()` 补发；`BucketStore` 存桶余额快照，`Wallet` 相关页面即时可读。
+- WebSocket：`/api/ws?uid=<uid>`（浏览器无法带自定义头），云端网关不支持 WS 升级时会静默降级轮询。
+
+### 1.3 鉴权与权限模型
+
+| 方式 | 头 / 参数 | 适用 | 权限 |
+| --- | --- | --- | --- |
+| 外部访问密钥（API Key，2026-12-26 新增） | `X-Finance-Key: kr_…`（或 `X-API-Key` / `Authorization: Bearer kr_…`） | 脚本、第三方工具 | `scope=read` 只读；`scope=write` 可写业务接口；**永不授予管理员权限**；不能管理密钥 |
+| uid 身份 | `X-Finance-UID: <uid>` | App（本地优先）、本机调试 | 等同于该用户（含管理员→可访问 `/api/admin/*` 旧路径？管理员组仍按 DB role 判定，请勿泄露 uid） |
+| 登录会话 | `X-Finance-Token: <accessToken>`（云端网关会覆盖 `Authorization`，故自定义头优先） | Web、管理后台、登录流程 | 按 JWT claims（uid/role/sid），受会话撤销/闲置/改密影响 |
+
+- 令牌管理接口：`GET/POST /api/tokens`、`DELETE /api/tokens/:id`（只能用 uid/JWT 身份调用；密钥不能管理密钥）。
+- 公开接口：`/healthz`、`/api/auth/{login,refresh,device-login,register}`（限流 30/5min/IP）、`/api/app/{version,download,web-version}`、`/api/errors`。
+- 业务接口 600 次/分钟/IP 限流；管理员组 `/api/admin/*` 需 `role=admin` + 登录会话（API Key 被强制按普通用户）。
+
+### 1.4 数据表（快照内）
+
+`users`、`families`、`family_members`、`family_join_requests`、`transactions`、`financial_plans`、`purchase_plans`、`investment_records`、`notifications`、`delete_family_requests`、`delete_family_votes`、`audit_logs`*、`error_reports`*、`housing_fund_loans`、`commercial_loans`、`borrowed_moneys`、`future_benefits`、`app_versions`、`auth_sessions`、`device_credentials`、`invite_codes`、`invite_code_usages`、`api_tokens`（* `audit_logs` / `error_reports` 不入云快照；`api_tokens` 创建第一个 API Key 后才会出现在快照里）。
+
+> `auth_sessions`/`device_credentials`/`invite_codes`/`invite_code_usages`/`api_tokens` 都已进快照，但 `backup.IsBusinessTable()` 显式排除它们（否则「空库只有会话」会误判成有业务数据，拒绝拉云端快照）。
 
 ---
 
-## 一、换账号前必须带走的 6 样东西
+## 2. 目录结构速查
 
-| # | 资产 | 位置 / 标识 | 丢了会怎样 |
-|---|------|-------------|-----------|
-| 1 | **Android 正式签名密钥** | `app/android/app/upload-keystore.jks` + `app/android/key.properties`（均**不入库**） | 新包签名不同，**无法覆盖安装**，只能卸载重装（用户数据会丢） |
-| 2 | **GitHub 仓库 + Secrets** | `https://github.com/RongSec/KeepRich`；Secrets：`KEYSTORE_BASE64` / `KEYSTORE_PASSWORD` / `KEY_ALIAS`(upload) / `KEY_PASSWORD` | CI 打出的 APK 变 debug 签名，在线更新链路失效 |
-| 3 | **云应用与访问码** | appId `wbapp_Wb18t2EDvXDMyVcNeOC4nZ`；域名 `family-finance-34705.app.workbuddy.host`；`sharecode=VAUEWKAZSR` | 换账号后**应用与 sharecode 都会变**，需重新部署并通知所有端改地址 |
-| 4 | **云上数据备份** | 最新：`docs/backups/finance-backup-20261109.json`（209KB / 725 行 / 18 表）；上一版 `…-20261108.json`；随时可用 `GET /api/admin/backup` 导出 | 沙箱重启后运行期新增数据不可恢复 |
-| 5 | **本地配置与口令** | `backend/config/config.yaml`（MySQL/JWT 开发密钥）、`admin/admin123456` | 本地起服务/登管理后台会卡住 |
-| 6 | **构建产物与部署目录** | `cloud/finance-server/`（双架构二进制 + Web + admin + apk）、`永远富裕-v0.3.1-arm64.apk` | 新账号要重新构建一遍才能发布 |
-
-**迁移顺序（建议）**：备份数据 → 带走密钥 → 新账号获得仓库权限/transfer → 重配 4 个 Secrets → 用 `cloud/finance-server` 重新发布 → 恢复数据 → 各端改服务端地址（Web 登录页二维码会自动跟着新域名变，App 扫码即可）。
+```
+finance/
+├── README.md                  项目简介 + 快速开始（Docker 一键 / 本地开发）
+├── docker-compose.yml         自建部署：mysql + backend + admin-web + nginx
+├── .env.example / .env        Compose 环境变量（.env 不入库）
+├── pack.sh                    打自建部署包（/tmp/family-finance.tar.gz）
+├── app/                       Flutter 主应用（Android + Web）
+│   ├── pubspec.yaml           version: 1.1.0+83
+│   ├── lib/config.dart        服务端地址优先级 / sharecode / appVersion / ws
+│   ├── lib/design.dart        Quiet Luxury 设计令牌与通用组件
+│   ├── lib/services/          api / api_cache / local_ledger / offline_queue / bucket_store / auth / notify / device_auth...
+│   ├── lib/pages/             总览 / 记账 / 规划 / 家庭 / 设置 / 登录 / 未来财务 / 安全...
+│   ├── android/app/upload-keystore.jks + android/key.properties  （不入库，正式签名）
+│   └── test/                  14 个测试文件（53 项用例）
+├── admin/                     Flutter 管理后台（lib/config.dart 走同源 /api）
+├── backend/
+│   ├── main.go                启动：配置→DB→迁移→SeedAdmin→月末补存→cloudsync→路由→静态→优雅退出
+│   ├── config/config.yaml     本地/云端共用配置（云端由 sync.sh 剥离 database 段；JWT 仍为 dev 值）
+│   ├── config/config.go       环境变量绑定（APP_*/PORT/DB_*/JWT_*/AUTH_*/CLOUD_SYNC_*...）
+│   ├── internal/
+│   │   ├── routes/routes.go   全量路由与中间件
+│   │   ├── middleware/        auth（API Key/uid/JWT）、audit、cors、ratelimit、security
+│   │   ├── handlers/          auth、token（API Key 管理）、transaction、plan、purchase、investments、family、future、notification、admin、backup...
+│   │   ├── services/          finance（总览公式）、month_end（月末自动补存）、notification
+│   │   ├── cloudsync/         云快照同步（client/manager/middleware/state）
+│   │   ├── backup/            快照导出导入（表清单、IsBusinessTable、userExportRow）
+│   │   ├── auth/              会话/设备凭据/邀请码/API Token 领域服务
+│   │   ├── database/          sqlite（云）/ mysql（本地·自建）、migrate、seed
+│   │   ├── models/            全部模型（含 apitoken.go）
+│   │   └── utils/             响应、错误码、JWT、密码、金额、校验
+│   ├── internal/version/version.go   App 版本号 1.1.0
+│   └── go.mod / go.sum / Dockerfile / Makefile
+├── admin/                     管理后台（Flutter Web）
+├── cloud/
+│   ├── sync.sh                生成云端部署目录（Linux 双架构二进制、web、admin、apk、sidecar、校验 SYNC_OK）
+│   ├── set_go.py              sync.sh 辅助：降 go 指令
+│   ├── secrets/               不入库：cloudsync.local.yaml（publishableKey/sharecode）+ 模板
+│   └── finance-server/        部署目录（源码镜像进 git；二进制/web/admin/apk 不入库）
+├── deploy/                    自建 nginx 配置、mysql init、deploy.sh 说明
+├── docs/                      全部文档（索引见 docs/README.md；archive/ 存历史）
+├── scripts/
+│   ├── dev_local.sh           本地联调：Docker MySQL + 后端 28080 + 打印局域网 IP
+│   ├── ensure_jdk17.sh        强制 JDK 17（JDK8/11 会报 --enable-native-access 失败）
+│   ├── build_web.sh           Flutter Web 构建（可 --deploy 到 deploy/nginx/html/app）
+│   ├── verify_deploy.sh       云端发布核验 8 项
+│   ├── invite-codes.sh        管理员邀请码 CLI（gen/list/revoke）
+│   ├── keeprich-api.sh        外部调用业务 API 的 CLI（login/token/overview/tx/...）
+│   ├── cloud-db.sh            云数据库只读直连 CLI（ping/summary/tables/export/raw）
+│   └── prune_builds.sh        构建产物清理（留最近 3 版）
+├── .github/workflows/         ci.yml / release.yml / images.yml / deploy.yml(遗留)
+├── .github/docker/            GHCR 镜像 Dockerfile（backend / web）
+├── .workbuddy/                本机助手配置（不入库）：applications.yaml、memory/（开发日志）
+├── .wbapp_y6guj7h419fuquBPApQZYO.genie   云应用绑定标记（入库）
+└── docs/backups/              历史备份包（不入库）
+```
 
 ---
 
-## 二、系统全景与访问地址
+## 3. 环境与工具链
 
-| 模块 | 技术栈 | 说明 |
-|------|--------|------|
-| `backend/` | Go + Gin + GORM | REST API / JWT+MFA / WebSocket / 安全响应头；本地 MySQL，云上 SQLite |
-| `app/` | Flutter 3.47.8 | Android + Web 主应用；在线更新、扫码连服务端、金沙背景 |
-| `admin/` | Flutter Web | 管理后台（用户/家庭/审计/版本），构建需 `--base-href=/admin/` |
-| `cloud/` | 部署目录 + `sync.sh` | 云沙箱发布物（Go 二进制 linux amd64/arm64 + 静态资源 + 分发 APK） |
-| `deploy/` + `docker-compose.yml` | MySQL 8 + Nginx | 自有服务器一键部署（数据持久化的正式方案） |
-| `.github/workflows/` | `ci.yml` / `release.yml` / `deploy.yml` | 见第四节 |
+| 工具 | CI / 云端基准 | 本机当前 | 说明 |
+| --- | --- | --- | --- |
+| Flutter | 3.47.8（Actions 固定） | 3.50.1（Dart 3.14） | 版本差异见 §10 待办；本地构建/测试已验证可用 |
+| Go | 1.26.x（Actions）/ go.mod `go 1.26.0` | 1.27.5 | 云端沙箱自带 Go 1.22 → 不现场编译，直接用 `sync.sh` 产出的预编译二进制 |
+| JDK | 17（temurin） | 17.0.11 + 11 + 8（默认可能是 8/11） | **必须 JDK 17**：Gradle 参数 `--enable-native-access` 在 JDK 8/11 直接报错。跑任何构建前 `source scripts/ensure_jdk17.sh` |
+| Docker | — | 已装（MySQL 容器 `finance-mysql`） | 本地联调与自建都需要 |
+| Python 3 | — | 3.13 | 脚本解析 JSON 用 |
+| gh CLI | — | 已登录 `RongSec` | 发布 Release/查 Actions |
+| Android SDK | — | 本机可构建 APK | `flutter build apk --release --split-per-abi --no-pub` |
 
-| 入口 | 地址 |
-|------|------|
-| 主应用 Web（登录） | `https://family-finance-34705.app.workbuddy.host/?sharecode=VAUEWKAZSR` |
-| 管理后台 | `https://family-finance-34705.app.workbuddy.host/admin/?sharecode=VAUEWKAZSR` |
-| GitHub Releases | `https://github.com/RongSec/KeepRich/releases/latest`（当前 **v0.3.1**，3 个 ABI APK + SHA256SUMS） |
-| 健康检查 | `GET /healthz` |
-| 版本检查 / 下载 | `GET /api/app/version?platform=android&current=X&build=N&abi=...`、`GET /api/app/download?abi=...` |
-| 数据备份 / 恢复 | `GET /api/admin/backup`、`POST /api/admin/backup/restore`（body：`{"tables": ...}`，按主键查-插，幂等） |
-
-**账号（均为演示默认，接手后立刻改密）**
-
-| 用途 | 账号 | 口令 |
-|------|------|------|
-| 管理员 / App / Web / 后台 | `admin` | `admin123456` |
-| 双账号验收用 | `webuser` | `Web@12345` |
-| 本地 MySQL | `finance` | `finance_pass`（库 `family_finance`，端口 3306） |
-
-当前云上家庭：`永远富裕之家`，家庭码 `V7K3BFZL`（**沙箱重置后会变，以 `GET /api/family` 为准**）。
+**踩坑速记**：`flutter pub get` 在部分网络下会失败（`Resolving dependencies... Failed to update packages`）。依赖没变时一律加 `--no-pub`；`cloud/sync.sh` 里 admin 的 `flutter build web` 如遇同样问题，临时加 `--no-pub`（本机已用此方式成功构建）。
 
 ---
 
-## 三、本地开发与常用命令
+## 4. 本地开发与测试
 
 ```bash
-# 环境：Flutter 3.47.8 / Go 1.26（云部署目录为 1.22）/ MySQL 8 / Android SDK
-cd /Users/rongsec/Developer/finance
+# ① 一键本地联调（Docker MySQL + 后端 28080；默认管理员 admin / admin123456）
+./scripts/dev_local.sh
 
-# 后端（本地 MySQL，端口 28080 由 APP_PORT 指定）
-cd backend && go build ./... && APP_PORT=28080 go run .
+# ② 后端（手动）
+cd backend
+go build ./...
+go test ./...
+APP_PORT=28080 DB_HOST=127.0.0.1 DB_PORT=33060 go run .
 
-# App：本地联调（模拟器默认 10.0.2.2:28080，真机需在「设置→服务端地址」填局域网 IP 或云地址）
-cd app && flutter pub get && flutter run -d emulator-5554
-flutter build apk --release --split-per-abi --no-pub      # 依赖没变时加 --no-pub 绕开 pub.dev 代理 502
+# ③ App（模拟器默认连 10.0.2.2:28080；真机在「设置→服务端地址」填电脑局域网 IP 或云端地址）
+cd app
+flutter pub get
+flutter test
+flutter analyze --no-pub            # CI 用 --no-fatal-infos
+flutter run -d emulator-5554
+flutter build apk --release --split-per-abi --no-pub
 flutter build web --release --no-pub
 
-# 管理后台
-cd admin && flutter build web --release --base-href=/admin/
+# ④ 管理后台
+cd admin
+flutter build web --release --base-href=/admin/ --no-pub
 
-# 静态分析（CI 用 --no-fatal-infos，warning 会挂 CI）
-cd app && flutter analyze --no-pub
+# ⑤ 云端部署目录（必须输出 SYNC_OK）
+bash cloud/sync.sh
 
-# 同步云部署目录（重编双架构二进制 + Web + admin + 分发 APK 清单）
-bash cloud/sync.sh        # 必须成功输出 SYNC_OK
+# ⑥ 云端发布后核验（8 项，必须全 PASS）
+bash scripts/verify_deploy.sh
 ```
 
-发布云上用 WorkBuddy 发布能力（或平台面板），参数：
+本地地址生效优先级（`app/lib/config.dart`）：App 内手动填写 > 构建注入 `--dart-define=API_BASE_URL=` > 平台默认（Android 模拟器 `10.0.2.2:28080`，Web/iOS/桌面 `127.0.0.1:28080`）。Web 默认同源 `/api`。
 
-```
-directory = cloud/finance-server
-appId     = wbapp_Wb18t2EDvXDMyVcNeOC4nZ   # 换账号后重新分配
-startCmd  = sh -c 'if [ "$(uname -m)" = "aarch64" ]; then exec ./finance-app-arm64; else exec ./finance-app-x64; fi'
-installCmd= echo skip-install
-```
-
-**发布前后必做的数据保险**（沙箱会重置运行期数据）：
-
-```bash
-BASE="https://<域名>"; SC="sharecode=<分享码>"
-T=$(curl -s -X POST "$BASE/api/auth/login?$SC" -H 'Content-Type: application/json' \
-     -d '{"username":"admin","password":"admin123456"}' | python3 -c "import json,sys;print(json.load(sys.stdin)['data']['accessToken'])")
-curl -s "$BASE/api/admin/backup?$SC" -H "X-Finance-Token: $T" > /tmp/backup.json
-# ... 发布 ...
-python3 -c "import json; d=json.load(open('/tmp/backup.json'))['data']; json.dump({'tables':d['tables']},open('/tmp/restore.json','w'))"
-curl -s -X POST "$BASE/api/admin/backup/restore?$SC" -H "X-Finance-Token: $T" \
-     -H 'Content-Type: application/json' --data-binary @/tmp/restore.json
-```
+测试基线（2026-12-26）：`go test ./...` 全绿（handlers/backup/auth/cloudsync/services 等包）；Flutter `test/` 14 个文件（53 项）全绿；`flutter analyze` 0 警告。新增能力对应测试：`backend/internal/handlers/token_test.go`（API Key）。
 
 ---
 
-## 四、CI 与发版（铁律）
+## 5. 云端生产环境
 
-| Workflow | 触发 | 作用 |
-|----------|------|------|
-| `ci.yml` | push main/develop、PR | Go build/vet + App/Admin analyze + Web 构建，**只检查不产 APK** |
-| `release.yml` | push `v*` tag | 校验 tag 与 pubspec 版本一致 → 构建 3 ABI APK → 自动创建 GitHub Release |
-| `deploy.yml` | 仅 `workflow_dispatch` | Docker 镜像部署，**Secrets 未配置、未启用** |
-
-**发版铁律**：只要 APK 内容变了，就必须升 `app/pubspec.yaml` 的 `version: X.Y.Z+N`（`Z` 和 `N` 都递增）并打**新 tag**。曾因一直用 `v0.3.0` 反复 `--clobber` 覆盖资产，导致已装 0.3.0 的用户永远收到「当前已是最新版本」（2026-11-09 已修复并发 v0.3.1）。
-
-```bash
-# 1. 改版本号  2. 提交推代码  3. 打 tag 触发 CI
-vim app/pubspec.yaml                 # version: 0.3.2+5
-git add -A && git commit -m "release: v0.3.2" && git push origin main
-git tag v0.3.2 && git push origin v0.3.2
-# 4. 本地构建 + 同步云端分发（sync.sh 生成 apk/version.json，含 buildNumber 与 sha256）
-cd app && flutter build apk --release --split-per-abi --no-pub && cd .. && bash cloud/sync.sh
-# 5. CI 变绿后，用云端 apk/ 的同一构建覆盖 Release 资产（保证三端 sha256 一致）
-cd cloud/finance-server/apk && sha256sum app-*-release.apk > SHA256SUMS.txt
-gh release upload v0.3.2 --repo RongSec/KeepRich app-*-release.apk SHA256SUMS.txt --clobber
-# 6. 发布云上（记得先导出/后恢复数据），再验收：
-#    旧版本 -> updateAvailable=true；新版本+build -> false；云端下载 sha256 == GitHub asset digest
-```
-
-版本判定细节见 `docs/RELEASE.md`：服务端按 `version + buildNumber` 比较，**buildNumber 需按 ABI 换算**（Flutter 拆包给 versionCode 加前缀：armeabi-v7a=1000 / arm64-v8a=2000 / x86_64=4000，`+4` 在 arm64 设备上是 `2004`）。在线更新为 **GitHub 直连优先、云服务端 `/api/app/download` 兜底**（读随部署分发的本地 APK，不做实时代理）。
-
----
-
-## 五、必须知道的坑（都真实踩过）
-
-| 坑 | 表现 / 规避 |
-|----|-------------|
-| **云网关覆盖 `Authorization`** | 所有鉴权请求必须同时带 `X-Finance-Token: <裸 token>`；App 与 admin 的 api.dart 都已加双头 |
-| **必须带 sharecode** | 云托管每个请求都要 `?sharecode=XXX`（或 `X-Share-Code`），否则 403 HTML；网关返回的 HTML 会让 dio 把 body 落成 String → type cast 报错，已有 `decodeStringResponseBody` 兜底 |
-| **沙箱无持久化磁盘** | SQLite 运行期副本在 `/tmp`，**每次重新发布/沙箱重启都会重置回部署快照**。历史快照数据不丢，运行期新增靠备份流程保住 |
-| **云数据库开而未用** | WorkBuddy 云服务已开通，但其数据库是 PostgREST/前端 JS SDK 直连，**没有给 Go 服务端的 SQL 连接串**；要把数据层真正持久化，需自建服务器（MySQL，代码已支持）或重写成前端直连 |
-| **WebSocket 不可用** | 云网关不支持 WS 升级，前端已静默降级为轮询（失败 5 次停止重连） |
-| **静态资源挂载** | 管理后台产物必须放 `web/admin/` 随 web 上传（独立 `admin_dist` 目录被上传规则过滤）；`cp -R` 到已存在目录会产生 `web/web/` 嵌套，先 `rm -rf` 再拷 |
-| **CSP** | `app/web/index.html` 与 `admin/web/index.html` 必须含 `unsafe-inline` / `wasm-unsafe-eval` / `fonts.gstatic.com`；缺 gstatic 会导致 Web **有画面没文字** |
-| **沙箱架构** | 是 ARM，但部署目录同时带 amd64/arm64 双二进制，startCmd 按 `uname -m` 选择 |
-| **模拟器自动化** | 真实分辨率 1080x2400，ViewImage 显示会缩放；用 TalkBack + `uiautomator dump` 拿精确 bounds；传感器注入 `adb emu sensor set acceleration x:y:z`；AVD 崩溃残留锁文件需删 `~/.android/avd/Pixel_7.avd/*.lock` |
-| **pub.dev 代理 502** | 依赖没变时构建/分析加 `--no-pub` |
-| **已移除 FLAG_SECURE** | 正式包现在允许截屏/录屏（曾为安全加过，按需求移除） |
-
----
-
-## 六、当前状态快照（2026-11-09）
+### 5.1 地址与云资源
 
 | 项 | 值 |
-|----|----|
-| 代码 | `main` @ `f1e481f`；tag `v0.3.1` @ `88c20ff`；`git push` 已同步 |
-| CI | `release v0.3.1` 与 `ci main` 均 success |
-| APK | `永远富裕-v0.3.1-arm64.apk`（27,474,908 B，sha256 `fe14095e…`），`…-v0.3.0-arm64.apk` 已作废 |
-| 云端分发 | `cloud/finance-server/apk/version.json` = 0.3.1 + build 4；GitHub asset digest 与云端下载哈希一致 |
-| 在线更新 | 模拟器用 0.3.0 实测：自动弹窗 / 手动检查 / 下载+sha256 / 安装 → `versionCode 2003→2004` 全通 |
-| 云上数据 | 用户 `admin`、`webuser`；家庭 `永远富裕之家`（码 `V7K3BFZL`）；最新备份 `docs/backups/finance-backup-20261109.json` |
-| 本地服务 | `localhost:28080` **当前未运行**（云上服务 200 正常）；本地 MySQL 与云上 SQLite **数据不互通** |
+| --- | --- |
+| 基础地址 | `https://keeprich-finance.app.workbuddy.host` |
+| 主应用 Web | `https://keeprich-finance.app.workbuddy.host/?sharecode=<SHARECODE>` |
+| 管理后台 | `https://keeprich-finance.app.workbuddy.host/admin/?sharecode=<SHARECODE>` |
+| 健康检查 | `https://keeprich-finance.app.workbuddy.host/healthz` |
+| 业务 API 文档 | `docs/API_EXTERNAL.md`（含 sharecode 用法、API Key、接口清单） |
+| 云服务直连文档 | `docs/CLOUD_SERVICE.md`（数据库 REST、SDK、只读脚本） |
+| 云应用 appId / 名称 | `wbapp_y6guj7h419fuquBPApQZYO` / 永远富裕 |
+| 云服务 resourceId | `wbcs_gsP5OQ5xmwRlYSO5Fyh2DB` |
+| 云数据库表 | `finance_snapshot`（`id=1`，`payload`，`updated_at`；998/999 为历史测试行） |
+| sharecode / publishableKey | 见 `CREDENTIALS.local.md` §1 与 `cloud/secrets/cloudsync.local.yaml` |
+| 云服务管理面板 | WorkBuddy 客户端 →「设置 → 数据管理 → 应用 → 永远富裕」 |
 
-## 七、待办 / 已知不一致
+### 5.2 云端数据现状（2026-12-26 快照）
 
-1. `app/lib/config.dart` 的 `appVersion` 默认值仍写死 `0.3.0`（实际版本取自 `PackageInfo`，不影响功能）——下次发版顺手同步/改成读 pubspec。
-2. `deploy.yml`（Docker 镜像部署）未启用，缺 `REGISTRY_*` / `SSH_*` Secrets。
-3. 数据持久化终极方案未落地：建议自有服务器 + MySQL（代码已完整支持），或把后端数据层重写为云数据库前端直连。
-4. 云服务已开通但后端未接入其数据库/认证/存储（见第五节）。
-5. 默认管理员口令为演示值，**正式使用必须改密**；`backend/config/config.yaml` 的 JWT/数据库密钥同理。
+- 快照 `updated_at=2026-12-26T13:40:07+08:00`，`appVersion=1.1.0`，20 张表：362 笔记账、11 个用户（3 个活跃：admin / niki0246 / vtest；其余软删）、5 个家庭（活跃 1 个「贝之家」）、20 条大件计划、18 笔公积金贷、5 笔借款、4 笔商贷、9 条未来收益、8 条投资记录、182 条通知、5 个邀请码（均已过期）。
+- `app_versions`：id=1，android 1.1.0 / build 83 / published / gray 100。
+- 查看/导出：`bash scripts/cloud-db.sh summary`、`bash scripts/cloud-db.sh export ./snap.json`（只读）。
 
-## 八、历史上下文索引
+### 5.3 云服务与云数据库接口要点
 
-- `.workbuddy/memory/2026-10-30.md` ~ `2026-11-09.md`：按日工作日志（含每次 bug 根因与修复、验收数据）
-- `docs/RELEASE.md`：发版与在线更新手册（铁律、灰度/强更、资产命名）
-- `docs/AUDIT_REPORT_2026-10-30.md`：早期代码审计报告
-- `docs/ESTIMATION_ALGORITHMS.md`：财务估算口径说明
-- `README.md`：项目功能与快速开始
+- 数据面：`https://keeprich-finance.app.workbuddy.host/.cloud/database/rest/finance_snapshot`；
+  头：`x-wb-webapp-access-key: <publishableKey>` + `Accept: application/json`；**不要带 Origin/Referer**；`DELETE` 被网关拒（401）；`PATCH` 返回 204；`updated_at` 自己写；根路径（schema 列表）返回 403。
+- 直连方式：curl / Python / 官方 JS SDK `@tencent-ai/workbuddy-cloud-sdk` / `scripts/cloud-db.sh`。详见 `docs/CLOUD_SERVICE.md`。
+- ⚠️ 直接改写 `finance_snapshot` 会覆盖整库且被服务端下次推送覆盖；**只读推荐**，写业务数据走业务 API。
+
+### 5.4 发布/重部署（关键参数）
+
+发布工具：WorkBuddy 的 `workbuddy_sites_deploy`（appId 传 `wbapp_y6guj7h419fuquBPApQZYO`，目录 `cloud/finance-server`）。**本机成功参数**（2026-12-26 验证）：
+
+```
+directory  = /Users/rongsec/Developer/finance/cloud/finance-server
+appId      = wbapp_y6guj7h419fuquBPApQZYO
+appName    = 永远富裕
+language   = go
+installCmd = ""                       # 跳过现场 go build（沙箱 Go 1.22 与 go.mod 1.26 不匹配，且沙箱有旧残留文件）
+port       = 3000                     # 平台探活端口
+startCmd   = chmod +x ./finance-app-x64 && PORT=${PORT:-3000} APP_PORT=${PORT:-3000} exec ./finance-app-x64
+```
+
+- 为什么不用默认 Go 构建：沙箱只有 Go 1.22，`go.mod` 是 1.26 → 会尝试下载工具链超时；且沙箱目录会残留旧版本文件（如已删除的 `internal/utils/mfa.go`）。`sync.sh` 已经交叉编译 `finance-app-x64` / `finance-app-arm64`，直接跑二进制最稳。
+- 不显式传 `PORT` 时，二进制按 `config.yaml` 的 8080 监听，而平台探活 3000 → 启动超时（`SITES_START_FAILED`）。startCmd 里必须带 `PORT=${PORT:-3000}`。
+- 部署记录：`~/.workbuddy/cloudstudio-deploy-history/0c9fa12971144db2_*.json`；app 绑定：`.wbapp_<appId>.genie`、`.workbuddy/applications.yaml`。
+- 部署后必须跑 `bash scripts/verify_deploy.sh`（8/8 PASS 才算成功；若第 6 项 sha256 `ref=` 为空，重新生成 `cloud/finance-server/apk/SHA256SUMS.txt`）。
+- 沙箱重启/重部署不会丢数据：启动时 cloudsync 会从 `finance_snapshot(id=1)` 拉回全量；**不要清空云快照**。
+
+### 5.5 管理后台与运维入口
+
+- 管理后台：`/admin/?sharecode=<SHARECODE>`，用管理员账号登录（用户/家庭/审计/错误/邀请码/版本/备份/云同步 push-pull）。
+- 邀请码：`bash scripts/invite-codes.sh`（需 `ADMIN_TOKEN`）或管理后台；新用户注册必须有邀请码，当前 5 个均已过期。
+- 备份导出/恢复：`GET /api/admin/backup`、`POST /api/admin/backup/restore`（body `{"tables":..., "force":true}`，默认 merge 查插幂等；有 `exportedAt` 时间闸门，旧备份需 `force`）。
+- 云端同步状态：`GET /api/sync/status`；手动 push/pull：管理后台或 `POST /api/admin/sync/{push,pull}`。
+
+---
+
+## 6. 凭证与密钥
+
+**完整清单（含每个凭证的用途、存放位置、获取/轮换方式）→ `docs/CREDENTIALS.md`；真实值 → 本机 `docs/CREDENTIALS.local.md`（不入库）。**
+
+必须记住的三条：
+
+1. 仓库是 **PUBLIC**：任何密钥、口令、备份 JSON 都不能提交（`docs/CREDENTIALS.local.md`、`cloud/secrets/*`、`key.properties`、`*.jks`、`.env`、`docs/backups/*.json` 均已被 `.gitignore` 排除）。
+2. Android 签名 keystore（`app/android/app/upload-keystore.jks`）与口令必须离线备份；丢失后无法覆盖升级。
+3. 当前遗留的弱凭证：云端 JWT 仍是 `dev-access-secret`/`dev-refresh-secret`；管理员默认口令；`publishableKey` 等价于 `finance_snapshot` 全权读写（含口令哈希）。轮换建议见 `CREDENTIALS.md` §6。
+
+---
+
+## 7. 日常运维 Runbook
+
+| 场景 | 做法 |
+| --- | --- |
+| 看服务是否存活 | `curl -s -o /dev/null -w '%{http_code}\n' https://keeprich-finance.app.workbuddy.host/healthz`（应 200） |
+| 完整验收 | `bash scripts/verify_deploy.sh` |
+| 导出最新全库备份 | 云库：`bash scripts/cloud-db.sh export ./snap-$(date +%F).json`；业务 API：`GET /api/admin/backup`（需 admin token） |
+| 看数据规模 | `bash scripts/cloud-db.sh summary` |
+| 恢复数据 | 管理后台或 `POST /api/admin/backup/restore`（`force=true` 跳过时间闸门）；恢复后服务端会推送回云快照 |
+| 新增用户 | 管理后台生成邀请码 / `ADMIN_TOKEN=... bash scripts/invite-codes.sh gen -n 2 -u 1 -d 7` |
+| 给外部工具开 API | `bash scripts/keeprich-api.sh login` → `token create "工具名" read\|write 90`；吊销 `token revoke <id>` |
+| 云数据库只读分析 | `bash scripts/cloud-db.sh export` 后本地 `python3/jq` 拆 `payload.tables` |
+| 改管理员密码 | App「设置 → 账号安全」或管理后台；改密会撤销该账号所有会话/设备凭据 |
+| 清空/重建沙箱数据 | 不要清云快照；重部署后自动恢复。真要重来：管理后台 restore 备份包 |
+| 回滚上一版 App | GitHub Release 上传旧版 APK 资产 + 登记 `app_versions` 旧版本/或加大 buildNumber 发新包（版本号只增不减） |
+
+---
+
+## 8. 发版与在线更新
+
+完整流程见 **`docs/RELEASE.md`**（含铁律、灰度/强更、签名、Web 更新）。摘要：
+
+1. 升 `app/pubspec.yaml` 版本号 `X.Y.Z+N`（`N` 必须 +1；`app/lib/config.dart` 默认值与 `backend/internal/version/version.go` 同步）。
+2. 跑全量测试：`cd backend && go test ./...`；`cd app && flutter test && flutter analyze --no-pub`。
+3. 构建：`flutter build apk --release --split-per-abi --no-pub`；`flutter build web --release --no-pub`；`cd admin && flutter build web --release --base-href=/admin/ --no-pub`；`bash cloud/sync.sh`（必须 `SYNC_OK`）。
+4. 提交并打 tag：`git tag vX.Y.Z && git push origin main --tags` → `release.yml` 自动构建 + 建 GitHub Release；`images.yml` 推 GHCR。
+5. 用 `cloud/finance-server/apk/` 的**同一次构建**覆盖 Release 资产（`gh release upload vX.Y.Z ... --clobber`），生成/保留 `SHA256SUMS.txt`。
+6. 发布云端（参数见 §5.4）；登记 `app_versions`（管理后台或 API：platform/version/buildNumber/published/grayPercent/apkUrl/sha256）。
+7. 验收：`bash scripts/verify_deploy.sh` 8/8 PASS；旧版本查更新应 `updateAvailable=true`，新版本应 `false`。
+8. 注意：`v1.1.0`（1.1.0+83）之后的后端新增（API Key、文档/脚本）只部署了云端后端，**没有重新发 App 版本**；本地 `main` 已有 3 个提交未推送（`0ee3a7f`、`ac59391`、`d42392f`）。
+
+---
+
+## 9. 关键坑与注意事项（都真实踩过）
+
+| # | 坑 | 规避 / 事实 |
+| --- | --- | --- |
+| 1 | 云托管网关要求每个请求带 sharecode（`?sharecode=` 或 `X-Share-Code`），缺了返回 403 HTML | App 用 `AppConfig.withShareCode` 自动补；外部调用见 `API_EXTERNAL.md`；网关转发前会**吃掉** sharecode，后端读不到，配置里需另存（`app.shareCode`） |
+| 2 | 云网关会替换 `Authorization` 头 | 客户端/脚本用 `X-Finance-Token`（JWT）或 `X-Finance-Key`（API Key）；CORS 已允许这些头 |
+| 3 | 云数据库 `finance_snapshot` 是唯一事实源 | 直接 PATCH 会覆盖整库；服务端启动拉取、写后推送、退出 flush；不要清空，不要手改 |
+| 4 | 云数据库接口约束 | 只发 `x-wb-webapp-access-key`；**不发 Origin/Referer**；`DELETE` 被拒；PATCH 204；`updated_at` 自己写；schema 根 403 |
+| 5 | 沙箱 Go 1.22 + go.mod 1.26 | 不现场 `go build`；用 `sync.sh` 预编译二进制 + `installCmd=""` + 自定义 `startCmd`（见 §5.4） |
+| 6 | 平台探活 3000，但二进制默认 8080 | startCmd 里显式 `PORT=${PORT:-3000} APP_PORT=${PORT:-3000}` |
+| 7 | 沙箱目录会残留旧文件（如已删除的 `mfa.go`） | 预编译二进制启动可绕开；若必须现场 build，需在 `sync.sh` 里清理目录或用干净沙箱 |
+| 8 | 本机 `cloud/sync.sh` 复制敏感文件被沙箱拦截 | 临时方案：配置用 `/tmp/kr-config/cloud-config.yaml`，源码用 `git archive HEAD backend \| tar -x`；正常机器直接跑 sync.sh 即可 |
+| 9 | `flutter pub get` 网络失败卡住构建 | 依赖未变时统一加 `--no-pub`（APK/Web/admin 都是） |
+| 10 | 自定义 `startCmd` 传了 `PORT` 也未生效过？ | 已用 `PORT=${PORT:-3000}` 修好；不带则 `SITES_START_FAILED`（port 3000 NOT listening） |
+| 11 | 重部署 / 沙箱重启 | 运行期 SQLite 重置，靠云快照恢复；发布前先导出备份、发布后核对 `verify_deploy.sh` |
+| 12 | 第 6 项 sha256 校验 `ref=` 为空 | `cloud/sync.sh` 不生成 `SHA256SUMS.txt`，部署后需按 `apk/` 重新生成（`shasum -a 256 app-*.apk > SHA256SUMS.txt`） |
+| 13 | 目录→appId 绑定在本机 | `~/.workbuddy/cloudstudio-deploy-history/*.json`；换账号需清理旧记录并显式传新 appId，否则 `SITES_ACCOUNT_MISMATCH` |
+| 14 | 云服务激活 `applicationMode=create` 需 `domainPrefix`；同名应用会冲突 | 新账号建应用时改名/换前缀；`reuse` 不弹确认、不重复计费 |
+| 15 | API Key 权限边界 | `read` 只读；`write` 不能进 `/api/admin/*`；不能用密钥管理密钥；吊销立即生效；最多 20 个/人 |
+| 16 | JDK 版本 | 必须 JDK 17（`scripts/ensure_jdk17.sh`）；JDK 8/11 报 `Unrecognized option: --enable-native-access=ALL-UNNAMED` |
+| 17 | `sync.sh` 的 go 指令 | `sync.sh` 先降到 go 1.22，再 `go get` 会升回 1.26.0；云端用预编译二进制所以不影响运行 |
+| 18 | WebSocket | 云网关不支持 WS 升级 → App 静默降级轮询，不是故障 |
+| 19 | 本地 uid 身份 | App 登录后是 `X-Finance-UID`；`/api/auth/*` 会话仅 Web/管理后台用；改密会撤销会话和设备凭据 |
+| 20 | 旧 `docs/HANDOVER.md` | 已归档到 `docs/archive/HANDOVER-2026-11-09.md`（内容为 v0.5.0 时期，且含旧演示口令，仅作历史参考） |
+
+---
+
+## 10. 当前状态与待办
+
+**已完成（v1.1.0 及之后）**
+
+- v1.1.0 正式发版并推送：GitHub Release、GHCR 三镜像、云端部署、`app_versions` 登记、verify 8/8。
+- 本地优先架构（LocalLedger / ApiCache / OfflineQueue / BucketStore）、uid 身份直连、月末自动补存、待支配当月口径（继承）、大件按储蓄桶 2 倍口径、投资汇算修复、存钱「xx补齐」、UI 全面重构（apple-design 审查）、移除 MFA/终身绑定/已登录设备。
+- 2026-12-26 新增：外部访问密钥（API Key）后端 + 云端部署；`docs/API_EXTERNAL.md` + `scripts/keeprich-api.sh`；`docs/CLOUD_SERVICE.md` + `scripts/cloud-db.sh`；云服务管理文档与本交接/迁移文档。
+
+**待办 / 风险（优先级从高到低）**
+
+1. **轮换云端 JWT 密钥**（当前 `dev-access-secret`/`dev-refresh-secret`）与 `admin` 默认口令（如未改）。
+2. **推送本地 3 个提交到 GitHub**（`0ee3a7f` API Key、`ac59391` 云端镜像、`d42392f` 云服务文档）——当前 `origin/main` 仍停在 `v1.1.0`。
+3. 若要 App 内可视化管理 API Key：在设置页加「外部访问」入口（本次未改 App，避免无谓发版）；需要时再做并升版本发版。
+4. 清理 GitHub Variable `API_BASE_URL`（旧 IP `103.236.92.33:28080` 已不可达）与遗留 `deploy.yml`（或补齐其 Secrets）。
+5. 云服务 `publishableKey` 泄露风险：只放 sidecar；若已外泄，在云服务控制台重置并更新 `cloud/secrets/cloudsync.local.yaml`。
+6. 工具链对齐：CI 固定 Flutter 3.47.8 / Go 1.26.x，本机为 Flutter 3.50.1 / Go 1.27.5；发版前建议用 CI 版本或至少确认 CI 通过。
+7. `api_tokens` 表尚未出现在云快照（还没创建过任何 API Key）；创建第一个 Key 后 cloudsync 会自动把表纳入快照。
+8. 测试覆盖：Go 新增 `token_test.go`；App 端未为 API Key/云服务文档加测试（无 App 代码改动）。
+9. 日常备份：`docs/backups/` 里只有 2026-11-08/09 的旧备份；建议定期用 `cloud-db.sh export` 留存（不要入库）。
+
+---
+
+## 11. 交接检查清单
+
+**交出前**
+
+- [ ] `git status` 干净或明确列出未推送提交；`git push origin main`（如允许）
+- [ ] 生成一份新的云快照备份：`bash scripts/cloud-db.sh export ~/keeprich-backup-$(date +%F).json`
+- [ ] 确认 `docs/CREDENTIALS.local.md`、`cloud/secrets/cloudsync.local.yaml`、`app/android/key.properties`、`upload-keystore.jks`、`docs/backups/` 已做离线加密备份
+- [ ] 把上述文件通过安全通道交给接手人（不进 git）
+- [ ] `bash scripts/verify_deploy.sh` 运行确认 8/8 PASS
+- [ ] 确认 WorkBuddy 账号/应用归属：云应用绑定在 `RongSec` 的 WorkBuddy 账号下；换账号后按 `MIGRATION.md` §3 重建
+
+**接手后第一天**
+
+- [ ] 读 `README.md` → 本文件 → `CREDENTIALS.md` → 拿到 `CREDENTIALS.local.md`
+- [ ] `curl -s https://keeprich-finance.app.workbuddy.host/healthz`（200）
+- [ ] `bash scripts/cloud-db.sh summary`（能读到 20 张表）
+- [ ] `bash scripts/keeprich-api.sh login` → `token list`（验证能自己生成/查看外部 API Key）
+- [ ] 本地起一次：`./scripts/dev_local.sh`；`cd app && flutter test`（53 项通过）
+- [ ] 登录管理后台确认管理员账号可用（如仍默认口令，立刻改密）
+- [ ] 确认 `gh auth status`、`docker info`、`flutter --version`、`java -version`=17
+
+---
+
+## 12. 文档索引
+
+见 `docs/README.md`。核心：`MIGRATION.md`（迁移）、`CREDENTIALS.md`（凭证清单）、`API_EXTERNAL.md`（业务 API）、`CLOUD_SERVICE.md`（云服务直连）、`RELEASE.md`（发版）、`ESTIMATION_ALGORITHMS.md`（算法）、`archive/`（历史交接与审计）、`design/`、`prd/`。

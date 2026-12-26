@@ -79,6 +79,10 @@ docs/backups/finance-backup-20261109-live.json
 # 所有导出的备份包都含真实账目/口令哈希，一律不入库
 docs/backups/*.json
 
+# 凭证真实值文件（含明文口令/密钥/指纹，严禁入库；清单见 docs/CREDENTIALS.md）
+docs/CREDENTIALS.local.md
+docs/*.local.md
+
 # ===== 部署产物（由 cloud/sync.sh 重建，不入库）=====
 # APK、Flutter Web 产物、Go 可执行文件都是构建输出，每次发版重新生成；
 # 提交进 git 会让仓库无限膨胀（曾累积到 875MB）。
