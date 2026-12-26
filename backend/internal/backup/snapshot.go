@@ -36,7 +36,7 @@ type Table struct {
 	Model any
 }
 
-// Tables 返回 22 张表的清单（v0.4.1 是 18 张 + v0.5.0 新增 4 张）。
+// Tables 返回 23 张表的清单（v0.4.1 是 18 张 + v0.5.0 新增 4 张 + 外部访问密钥 1 张）。
 //
 // 顺序即插入顺序：users → families → ... → app_versions → 会话/凭据/邀请码表
 // （被引用方在前，避免 replace 导入时的引用错位；DELETE 时按逆序）。
@@ -69,6 +69,8 @@ func Tables() []Table {
 		{"device_credentials", &models.DeviceCredential{}},
 		{"invite_codes", &models.InviteCode{}},
 		{"invite_code_usages", &models.InviteCodeUsage{}},
+		// 外部访问密钥：不进快照 → 每次发布/沙箱重启后所有脚本与第三方调用的密钥全部失效。
+		{"api_tokens", &models.APIToken{}},
 	}
 }
 
@@ -86,6 +88,7 @@ const (
 	deviceCredentialsTable = "device_credentials"
 	inviteCodesTable       = "invite_codes"
 	inviteUsagesTable      = "invite_code_usages"
+	apiTokensTable         = "api_tokens"
 )
 
 // IsBusinessTable 判断某张表是否算"业务数据"。
@@ -95,7 +98,8 @@ const (
 func IsBusinessTable(name string) bool {
 	switch name {
 	case usersTable, auditLogsTable, errorReportTable,
-		sessionsTable, deviceCredentialsTable, inviteCodesTable, inviteUsagesTable:
+		sessionsTable, deviceCredentialsTable, inviteCodesTable, inviteUsagesTable,
+		apiTokensTable:
 		return false
 	}
 	return true

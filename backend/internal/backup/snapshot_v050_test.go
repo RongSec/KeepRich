@@ -43,16 +43,16 @@ func TestV050TablesAndBusinessExclusion(t *testing.T) {
 	for _, tbl := range Tables() {
 		names[tbl.Name] = true
 	}
-	want := []string{"auth_sessions", "device_credentials", "invite_codes", "invite_code_usages"}
+	want := []string{"auth_sessions", "device_credentials", "invite_codes", "invite_code_usages", "api_tokens"}
 	for _, n := range want {
 		if !names[n] {
-			t.Errorf("快照表清单缺少 %s（重启会踢人 / 邀请码配额归零）", n)
+			t.Errorf("快照表清单缺少 %s（重启会踢人 / 邀请码配额归零 / 外部密钥失效）", n)
 		}
 		if IsBusinessTable(n) {
 			t.Errorf("P0：%s 必须被 IsBusinessTable 排除，否则会污染「本地是否有业务数据」判定", n)
 		}
 	}
-	if got, wantLen := len(Tables()), 22; got != wantLen {
+	if got, wantLen := len(Tables()), 23; got != wantLen {
 		t.Errorf("快照表数 = %d，期望 %d", got, wantLen)
 	}
 	// 对照：真正的业务表/排除名单原有成员行为不变

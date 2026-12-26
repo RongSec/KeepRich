@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -17,6 +18,15 @@ const (
 	CtxUID  = "ctxUID"
 	CtxRole = "ctxRole"
 	CtxSID  = "ctxSID" // v0.5.0：会话标识，供 logout / 设备列表 / 撤销使用
+	// CtxAuthKind 本次请求的鉴权方式：uid / jwt / apikey。
+	// 外部访问密钥（apikey）不能管理密钥、也不能访问 /api/admin/*。
+	CtxAuthKind = "ctxAuthKind"
+)
+
+const (
+	AuthKindUID    = "uid"
+	AuthKindJWT    = "jwt"
+	AuthKindAPIKey = "apikey"
 )
 
 // JWT 鉴权中间件（v0.5.0）。
@@ -31,6 +41,11 @@ const (
 // 所有失败文案全中文，绝不出现英文/异常类名/HTTP 状态码（DESIGN §7.3）。
 func JWT() gin.HandlerFunc {
 	return func(c *gin.Context) {
+		// ── 外部访问密钥（脚本 / 第三方客户端，见 docs/API_EXTERNAL.md）──────
+		// X-Finance-Key 或 X-API-Key；支持 Authorization: Bearer kr_... 兜底。
+		if tryAPIKey(c) {
+			return
+		}
 		// ── 本地优先身份（uid 即身份）──────────────────────────────
 		// App 侧不再依赖 token：请求头 X-Finance-UID 就是当前用户，
 		// 服务端按 uid 查库确认存在且未禁用即可。有 token 的请求（Web/管理后台）
@@ -123,8 +138,60 @@ func JWT() gin.HandlerFunc {
 		c.Set(CtxUID, claims.UID)
 		c.Set(CtxRole, claims.Role)
 		c.Set(CtxSID, claims.SessionID)
+		c.Set(CtxAuthKind, AuthKindJWT)
 		c.Next()
 	}
+}
+
+// tryAPIKey 以外部访问密钥识别身份。
+//
+// 读取顺序：X-Finance-Key → X-API-Key → Authorization: Bearer kr_...。
+// （云托管网关会用自家 JWT 覆盖 Authorization，所以自定义头优先。）
+// 只读密钥禁止非 GET/HEAD/OPTIONS 请求；外部密钥一律按普通用户授权，
+// 即使所属账号是管理员也不能访问 /api/admin/*。
+// 返回 true 表示已处理（成功放行或已写 401/403 并 abort）。
+func tryAPIKey(c *gin.Context) bool {
+	raw := strings.TrimSpace(c.GetHeader("X-Finance-Key"))
+	if raw == "" {
+		raw = strings.TrimSpace(c.GetHeader("X-API-Key"))
+	}
+	if raw == "" {
+		if h := strings.TrimSpace(c.GetHeader("Authorization")); strings.HasPrefix(h, "Bearer kr_") {
+			raw = strings.TrimSpace(h[len("Bearer "):])
+		}
+	}
+	if raw == "" {
+		return false
+	}
+	tok, u, err := auth.ValidateAPIToken(raw)
+	if err != nil {
+		switch {
+		case errors.Is(err, auth.ErrUserDisabled):
+			utils.Fail(c, http.StatusForbidden, utils.CodeForbidden, utils.MsgAccountDisabled)
+		case errors.Is(err, auth.ErrAPITokenExpired):
+			utils.Fail(c, http.StatusUnauthorized, utils.CodeUnauthorized, "外部访问密钥已过期，请重新生成")
+		default:
+			utils.Fail(c, http.StatusUnauthorized, utils.CodeUnauthorized, "外部访问密钥无效或已撤销")
+		}
+		c.Abort()
+		return true
+	}
+	if tok.Scope != models.APITokenScopeWrite {
+		switch c.Request.Method {
+		case http.MethodGet, http.MethodHead, http.MethodOptions:
+		default:
+			utils.Fail(c, http.StatusForbidden, utils.CodeForbidden, "该密钥为只读，不能执行写入操作")
+			c.Abort()
+			return true
+		}
+	}
+	c.Set(CtxUID, u.ID)
+	// 外部密钥永不授予管理员权限：/api/admin/* 只能用登录会话访问。
+	c.Set(CtxRole, models.RoleUser)
+	c.Set(CtxSID, "")
+	c.Set(CtxAuthKind, AuthKindAPIKey)
+	c.Next()
+	return true
 }
 
 // tryUIDIdentity 以 X-Finance-UID 识别身份。
@@ -161,8 +228,18 @@ func tryUIDIdentity(c *gin.Context) bool {
 	c.Set(CtxUID, u.ID)
 	c.Set(CtxRole, u.Role)
 	c.Set(CtxSID, "")
+	c.Set(CtxAuthKind, AuthKindUID)
 	c.Next()
 	return true
+}
+
+// MustAuthKind 返回本次请求的鉴权方式；旧调用方/测试可能为空串。
+func MustAuthKind(c *gin.Context) string {
+	v, _ := c.Get(CtxAuthKind)
+	if s, ok := v.(string); ok {
+		return s
+	}
+	return ""
 }
 
 func MustUID(c *gin.Context) uint64 {
