@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import 'design.dart';
+import 'widgets/hourglass_sand.dart';
 
 /// 星夜玻璃（Starlit Glass）设计系统的玻璃与动效令牌。
 ///
@@ -734,4 +735,61 @@ class GlassScopeToggle extends StatelessWidget {
       ),
     );
   }
+}
+
+
+/// 推入式子页的**不透明衬底**：深色模式下自带一份星空底（与全局背景同参），
+/// 浅色模式铺实底色。
+///
+/// 为什么需要：全局星空画在 Navigator 之外，页面 Scaffold 本身透明。
+/// 路由转场时新旧两页同时可见，透明页面会互相透出（重影 / 旧页残留在新页上）。
+/// 子页自带不透明衬底后，滑入转场可以干净地盖住上一页，星夜观感不变。
+class GlassRouteBackdrop extends StatelessWidget {
+  const GlassRouteBackdrop({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!Design.isDark(context)) {
+      return ColoredBox(color: Design.bg(context), child: child);
+    }
+    return ColoredBox(
+      color: const Color(0xFF0A0A10),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          const HourglassSandBackground(dimmed: true),
+          child,
+        ],
+      ),
+    );
+  }
+}
+
+
+/// `Navigator.push` 用的玻璃子页路由：与 GoRouter 的 `_glassSubPage` 同一套
+/// 转场（不透明星空衬底 + 8% 位移滑入 + 轻微淡入，280ms ease-out）。
+Route<T> glassRoute<T>(Widget page) {
+  return PageRouteBuilder<T>(
+    transitionDuration: const Duration(milliseconds: 280),
+    reverseTransitionDuration: const Duration(milliseconds: 240),
+    pageBuilder: (_, __, ___) => GlassRouteBackdrop(child: page),
+    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+      if (MediaQuery.disableAnimationsOf(context)) return child;
+      final slide = Tween<Offset>(
+        begin: const Offset(0.08, 0),
+        end: Offset.zero,
+      )
+          .chain(CurveTween(curve: const Cubic(0.16, 1.0, 0.30, 1.0)))
+          .animate(animation);
+      final fade = Tween<double>(begin: 0.92, end: 1)
+          .chain(CurveTween(curve: Curves.easeOut))
+          .animate(animation);
+      return SlideTransition(
+        position: slide,
+        child: FadeTransition(opacity: fade, child: child),
+      );
+    },
+  );
 }

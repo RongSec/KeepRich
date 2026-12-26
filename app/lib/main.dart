@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import 'config.dart';
+import 'glass.dart';
 import 'pages/admin/admin_home_page.dart';
 import 'pages/admin/admin_login_page.dart';
 import 'pages/big_purchase_page.dart';
@@ -245,13 +246,27 @@ class _AppShellState extends State<_AppShell> {
         GoRoute(
             path: '/bookkeeping', builder: (_, __) => HomePage(tab: 2)),
         GoRoute(path: '/settings', builder: (_, __) => HomePage(tab: 3)),
-        GoRoute(path: '/family', builder: (_, __) => FamilyManagePage()),
-        GoRoute(path: '/plan', builder: (_, __) => PlanPage()),
         GoRoute(
-            path: '/big-purchase', builder: (_, __) => BigPurchasePage()),
-        GoRoute(path: '/security', builder: (_, __) => SecurityPage()),
-        GoRoute(path: '/users', builder: (_, __) => UserManagementPage()),
-        GoRoute(path: '/devices', builder: (_, __) => DevicesPage()),
+            path: '/family',
+            pageBuilder: (_, st) =>
+                _glassSubPage(st, const FamilyManagePage())),
+        GoRoute(
+            path: '/plan',
+            pageBuilder: (_, st) => _glassSubPage(st, const PlanPage())),
+        GoRoute(
+            path: '/big-purchase',
+            pageBuilder: (_, st) =>
+                _glassSubPage(st, const BigPurchasePage())),
+        GoRoute(
+            path: '/security',
+            pageBuilder: (_, st) => _glassSubPage(st, const SecurityPage())),
+        GoRoute(
+            path: '/users',
+            pageBuilder: (_, st) =>
+                _glassSubPage(st, const UserManagementPage())),
+        GoRoute(
+            path: '/devices',
+            pageBuilder: (_, st) => _glassSubPage(st, const DevicesPage())),
       ],
     );
 
@@ -293,4 +308,36 @@ class _AppShellState extends State<_AppShell> {
       },
     );
   }
+}
+
+
+/// 推入式子页统一转场：不透明星空衬底 + 从右滑入（8% 位移）+ 轻微淡入，
+/// 280ms ease-out（Cubic(0.16,1,0.3,1)）；系统关闭动画时直接静态切换。
+///
+/// 为什么不用默认转场：深色模式页面 Scaffold 透明，默认的淡入淡出会让新旧两页
+/// 互相透出（重影）；衬底不透明 + 位移滑入后，进入 / 返回都干净无叠影。
+Page<void> _glassSubPage(GoRouterState state, Widget child) {
+  return CustomTransitionPage<void>(
+    key: state.pageKey,
+    name: state.fullPath,
+    child: GlassRouteBackdrop(child: child),
+    transitionDuration: const Duration(milliseconds: 280),
+    reverseTransitionDuration: const Duration(milliseconds: 240),
+    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+      if (MediaQuery.disableAnimationsOf(context)) return child;
+      final slide = Tween<Offset>(
+        begin: const Offset(0.08, 0),
+        end: Offset.zero,
+      )
+          .chain(CurveTween(curve: const Cubic(0.16, 1.0, 0.30, 1.0)))
+          .animate(animation);
+      final fade = Tween<double>(begin: 0.92, end: 1)
+          .chain(CurveTween(curve: Curves.easeOut))
+          .animate(animation);
+      return SlideTransition(
+        position: slide,
+        child: FadeTransition(opacity: fade, child: child),
+      );
+    },
+  );
 }

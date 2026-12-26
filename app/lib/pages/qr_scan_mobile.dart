@@ -14,7 +14,7 @@ import '../theme.dart';
 Future<String?> scanServerQr(BuildContext context) {
   return Navigator.push<String>(
     context,
-    MaterialPageRoute(builder: (_) => const QrScanPage()),
+    glassRoute<String>(const QrScanPage()),
   );
 }
 

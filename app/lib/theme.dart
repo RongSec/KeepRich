@@ -75,8 +75,9 @@ class AppTheme {
       _isDark ? const Color(0x2C2C2E) : const Color(0xFFE4E4EA);
 
   /// 财务语义色（国内习惯：涨/收入为红，支出/跌为绿）
-  static const Color income = Color(0xFFD32F2F);
-  static const Color expense = Color(0xFF2E7D32);
+  // 收支语义色（用户口径）：收入 = 绿、支出 = 红（与 Design.income/expense 一致）
+  static const Color income = Color(0xFF52D49A);
+  static const Color expense = Color(0xFFFF726D);
 
   // ------------------------------------------------------------ 尺寸令牌
   static const double radiusCard = 14;

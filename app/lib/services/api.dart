@@ -97,8 +97,22 @@ class ApiClient {
 
   /// 服务端地址变更后重建连接（保留 uid 身份）
   void rebuild() {
+    _lastRefreshAt.clear();
+    _lastWarmUpAt = 0;
     _dio = _buildDio();
   }
+
+  /// 每个缓存 key 最近一次「真正打到网络并成功」的时间戳（毫秒）。
+  /// 1.5 秒内的重复后台刷新直接跳过：写操作后的广播会让多个页面同时重读缓存并
+  /// 各自触发后台刷新，没有这层去重，一次写入会引发两轮相同请求（刷新 → 广播 →
+  /// 再刷新），网络请求直接翻倍。写操作成功时清空本表，保证写后第一次刷新必达。
+  final Map<String, int> _lastRefreshAt = {};
+  static const int _refreshCooldownMs = 1500;
+
+  /// 暖机（warmUp）最近一次触发时间：回前台 / 冷启动短时间反复触发时合并，
+  /// 避免每次切后台再回来都重发 14 个请求。
+  int _lastWarmUpAt = 0;
+  static const int _warmUpCooldownMs = 15000;
 
   Dio _buildDio() {
     final dio = Dio(BaseOptions(
@@ -168,6 +182,7 @@ class ApiClient {
           // 写成功：只推进代次（旧代次的迟到后台刷新不再回写快照），
           // 绝不整库清缓存 —— 本地快照要一直能用来秒开
           _cacheGen++;
+          _lastRefreshAt.clear(); // 写后第一次刷新必须打到网络，不能被去重挡掉
           markDataChanged();
         }
         // /overview 成功 → 各桶余额落本地快照（记账表单的「来源 · 余额」靠它秒显）
@@ -289,8 +304,11 @@ class ApiClient {
 
   /// 启动/回前台后的静默暖机：把各口径的关键数据在后台拉一遍写进本地快照，
   /// 这样任何页面（含各 tab、筛选）第一次打开就有本地数据可显示。
-  void warmUp() {
+  void warmUp({bool force = false}) {
     if (!hasIdentity) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (!force && now - _lastWarmUpAt < _warmUpCooldownMs) return;
+    _lastWarmUpAt = now;
     final reqs = <(String, Map<String, dynamic>)>[
       ('/overview', {'scope': 'family'}),
       ('/overview', {'scope': 'personal'}),
@@ -346,6 +364,9 @@ class ApiClient {
   /// 只有内容变化才落盘并广播（见 onResponse 的 GET 分支）。
   Future<void> _backgroundRefresh(RequestOptions req, String key) async {
     if (_refreshing.contains(key)) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final last = _lastRefreshAt[key];
+    if (last != null && now - last < _refreshCooldownMs) return;
     _refreshing.add(key);
     try {
       final gen = _cacheGen;
@@ -355,6 +376,7 @@ class ApiClient {
         'bgGen': gen,
       });
       await _dio.fetch<dynamic>(bg);
+      _lastRefreshAt[key] = DateTime.now().millisecondsSinceEpoch;
     } catch (_) {
       // 离线时保持缓存，不报错、不清空页面
     } finally {

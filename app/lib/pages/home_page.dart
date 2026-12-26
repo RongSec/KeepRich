@@ -84,30 +84,28 @@ class _HomePageState extends State<HomePage>
   }
 
   Future<void> _loadWorryFree() async {
+    if (!mounted) return;
     setState(() => _loadingWorry = true);
+    // 个人 / 家庭两个 overview 并发发出（以前串行，等于多等一个 RTT）；
+    // 命中本地快照时两边都是即刻返回。
+    final personalF = ApiClient.instance.overview(scope: 'personal');
+    final familyF = ApiClient.instance.overview(scope: 'family');
+    double personal = 0;
+    double family = 0;
     try {
-      final p = await ApiClient.instance.overview(scope: 'personal');
-      double personal = 0;
-      double family = 0;
-      if (p.ok && p.data != null) {
-        personal = p.data!.worryFreePerBuy;
-      }
-      // 尝试加载家庭数据
-      try {
-        final f = await ApiClient.instance.overview(scope: 'family');
-        if (f.ok && f.data != null) {
-          family = f.data!.worryFreePerBuy;
-        }
-      } catch (_) {}
-      if (mounted) {
-        setState(() {
-          _worryFreePersonal = personal;
-          _worryFreeFamily = family;
-          _loadingWorry = false;
-        });
-      }
-    } catch (_) {
-      if (mounted) setState(() => _loadingWorry = false);
+      final p = await personalF;
+      if (p.ok && p.data != null) personal = p.data!.worryFreePerBuy;
+    } catch (_) {}
+    try {
+      final f = await familyF;
+      if (f.ok && f.data != null) family = f.data!.worryFreePerBuy;
+    } catch (_) {}
+    if (mounted) {
+      setState(() {
+        _worryFreePersonal = personal;
+        _worryFreeFamily = family;
+        _loadingWorry = false;
+      });
     }
   }
 

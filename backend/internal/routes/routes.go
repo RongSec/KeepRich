@@ -13,6 +13,8 @@ import (
 func Register(r *gin.Engine) {
 	// 安全响应头（CSP / X-Frame-Options / nosniff / HSTS 等）
 	r.Use(middleware.SecurityHeaders())
+	// gzip 响应压缩：移动网络下 JSON 体积降 60%~80%（客户端 dart:io 自动解压）
+	r.Use(middleware.Gzip())
 
 	r.GET("/healthz", func(c *gin.Context) {
 		c.JSON(200, gin.H{"ok": true})

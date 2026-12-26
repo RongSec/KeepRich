@@ -158,9 +158,7 @@ class _SettingsPageState extends State<SettingsPage> {
               badge: unreadCount,
               onTap: () async {
                 await Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                        builder: (_) => const NotificationsPage()));
+                    context, glassRoute(const NotificationsPage()));
                 if (mounted) notify.loadUnreadCount();
               },
             ),
@@ -169,9 +167,7 @@ class _SettingsPageState extends State<SettingsPage> {
               title: '通知设置',
               subtitle: '按类型开关通知、编辑通知文案格式',
               onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (_) => const NotificationSettingsPage())),
+                  context, glassRoute(const NotificationSettingsPage())),
             ),
           ]),
 
@@ -188,8 +184,8 @@ class _SettingsPageState extends State<SettingsPage> {
               icon: Icons.people_outline,
               title: '用户管理',
               subtitle: '查看家庭成员、调整管理员、移除成员',
-              onTap: () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const UserManagementPage())),
+              onTap: () => Navigator.push(
+                  context, glassRoute(const UserManagementPage())),
             ),
           ]),
 
@@ -909,7 +905,7 @@ class _UserManagementPageState extends State<UserManagementPage> {
   Future<void> _editNotifySettings(FamilyMember m) async {
     await Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => NotificationSettingsPage(member: m)),
+      glassRoute(NotificationSettingsPage(member: m)),
     );
   }
 

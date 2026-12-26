@@ -2,6 +2,7 @@ import '../glass.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../design.dart';
 import '../models.dart';
@@ -36,13 +37,37 @@ class _BigPurchasePageState extends State<BigPurchasePage> {
     _initScope();
   }
 
-  /// 有家庭的用户默认看家庭范围（用户反馈）；无家庭保持个人。
+  static const String _kScopeKey = 'purchase_scope';
+
+  /// 本地记住上次看的范围（与总览/未来页同一套本地优先口径）：
+  /// 先按上次的 scope 立刻加载，不等 /family 往返，打开页面不闪「个人 → 家庭」。
   Future<void> _initScope() async {
-    final r = await ApiClient.instance.getFamily();
-    if (mounted && r.ok && r.data != null) {
-      setState(() => _scope = 'family');
+    String? saved;
+    try {
+      final p = await SharedPreferences.getInstance();
+      saved = p.getString(_kScopeKey);
+    } catch (_) {}
+    if (saved == 'family' || saved == 'personal') {
+      _scope = saved!;
     }
     _load();
+    // 后台纠偏：有家庭且没手动选过 → 默认看家庭；无家庭只能看个人
+    final r = await ApiClient.instance.getFamily();
+    if (!mounted || !r.ok) return;
+    final hasFamily = r.data != null;
+    final target = hasFamily ? (saved ?? 'family') : 'personal';
+    if (target != _scope) {
+      setState(() => _scope = target);
+      _saveScope(target);
+      _load();
+    }
+  }
+
+  Future<void> _saveScope(String s) async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setString(_kScopeKey, s);
+    } catch (_) {}
   }
 
   Future<void> _load() async {
@@ -213,6 +238,7 @@ class _BigPurchasePageState extends State<BigPurchasePage> {
                         onChanged: (v) {
                           if (v == _scope) return;
                           setState(() => _scope = v);
+                          _saveScope(v);
                           _load();
                         },
                       ),

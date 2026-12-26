@@ -549,44 +549,137 @@ class _OverviewPageState extends State<OverviewPage>
     final f = NumberFormat('#,##0.00');
     final list = _ov!.topPurchases;
     return GlassPanel(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
       child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(children: [
-              Text('大件购买规划（前 5 优先级）', style: theme.textTheme.titleMedium),
-              const Spacer(),
-              TextButton(
-                onPressed: () => context.push('/big-purchase'),
-                child: const Text('查看全部'),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('大件购买规划',
+                        style: Design.subtitle(context)
+                            .copyWith(fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 2),
+                    Text('按优先级展示前 5 项', style: Design.caption(context)),
+                  ],
+                ),
               ),
-            ]),
-            if (list.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 12),
-                child: Text('暂无大件规划'),
-              )
-            else
-              ...list.map((p) => ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: CircleAvatar(child: Text('P${p.priority + 1}')),
-                    title: Text(p.name),
-                    subtitle: Text('${f.format(p.price)} 元'),
-                    trailing: Text(
-                      p.achievable
-                          ? '可购买'
-                          : (p.estimatedMonths < 0
-                              ? '需配置'
-                              : '约 ${p.estimatedMonths} 个月'),
-                      style: TextStyle(
-                        color: p.achievable
-                            ? const Color(0xFF7EE0A6)
-                            : theme.colorScheme.onSurfaceVariant,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  )),
-          ],
+              PressableScale(
+                scale: 0.94,
+                onTap: () => context.push('/big-purchase'),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: Design.blue.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                        color: Design.blue.withValues(alpha: 0.32),
+                        width: 0.8),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('查看全部',
+                          style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: Design.blue)),
+                      SizedBox(width: 1),
+                      Icon(Icons.chevron_right, size: 16, color: Design.blue),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          if (list.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              child: Row(
+                children: [
+                  Icon(Icons.savings_outlined,
+                      size: 18, color: Design.secondaryText(context)),
+                  const SizedBox(width: 8),
+                  Text('暂无大件规划', style: Design.caption(context)),
+                ],
+              ),
+            )
+          else
+            ...list.map((p) => _purchaseRow(p, f)),
+        ],
+      ),
+    );
+  }
+
+  Widget _purchaseRow(PurchaseProjection p, NumberFormat f) {
+    final String status;
+    final Color statusColor;
+    if (p.achievable) {
+      status = '可购买';
+      statusColor = Design.income;
+    } else if (p.estimatedMonths < 0) {
+      status = '需配置';
+      statusColor = Design.gold;
+    } else {
+      status = '约 ${p.estimatedMonths} 个月';
+      statusColor = Design.blue;
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 2),
+      child: Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: Design.blue.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(11),
+              border: Border.all(
+                  color: Design.blue.withValues(alpha: 0.28), width: 0.8),
+            ),
+            child: Text('P${p.priority + 1}',
+                style: const TextStyle(
+                    fontSize: 12, fontWeight: FontWeight.w700, color: Design.blue)),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(p.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Design.body(context)
+                        .copyWith(fontSize: 15, fontWeight: FontWeight.w500)),
+                const SizedBox(height: 1),
+                Text('${f.format(p.price)} 元',
+                    style: Design.caption(context).copyWith(
+                        fontFeatures: const [FontFeature.tabularFigures()])),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: statusColor.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(999),
+              border:
+                  Border.all(color: statusColor.withValues(alpha: 0.32), width: 0.7),
+            ),
+            child: Text(status,
+                style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: statusColor)),
+          ),
+        ],
       ),
     );
   }

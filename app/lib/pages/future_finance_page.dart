@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 
 import '../models.dart';
 import '../services/api.dart';
+import '../services/api_cache.dart';
 import 'loan_calculator_page.dart';
 import '../theme.dart';
 import '../services/data_bus.dart';
@@ -88,26 +89,93 @@ class _FutureFinancePageState extends State<FutureFinancePage> {
   }
 
   Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    // 同时加载未来财务和总览数据
-    final futureR = await ApiClient.instance.futureFinance(scope: _scope);
-    final overviewR = await ApiClient.instance.overview(scope: _scope);
+    // 本地优先：缓存里的未来财务先秒显，再并发拉最新
+    final cached = await ApiCache.instance.read<FutureFinanceData>(
+      ApiCache.keyFor('/future', {'scope': _scope}),
+      (d) => FutureFinanceData.fromJson(d as Map<String, dynamic>),
+    );
     if (!mounted) return;
-    if (!futureR.ok) {
+    if (cached != null && cached.ok && cached.data != null) {
       setState(() {
-        _error = futureR.message;
+        _data = cached.data;
         _loading = false;
+        _error = null;
       });
+    } else {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
+    // 两个接口并发发出（以前是先等 /future 回来再发 /overview，冷启动多一个 RTT）
+    final futureF = ApiClient.instance.futureFinance(scope: _scope);
+    final overviewF = ApiClient.instance.overview(scope: _scope);
+    ApiResponse<FutureFinanceData>? futureR;
+    ApiResponse<OverviewData>? overviewR;
+    try {
+      futureR = await futureF;
+    } catch (_) {}
+    try {
+      overviewR = await overviewF;
+    } catch (_) {}
+    if (!mounted) return;
+    if (futureR == null || !futureR.ok) {
+      // 已有缓存就保持本地数据展示，不把整页打成错误页
+      if (_data == null) {
+        setState(() {
+          _error = futureR?.message ?? '网络异常，请稍后重试';
+          _loading = false;
+        });
+      }
       return;
     }
     setState(() {
-      _data = futureR.data;
-      _overview = overviewR.data;
+      _data = futureR!.data;
+      _overview = overviewR?.data ?? _overview;
       _loading = false;
+      _error = null;
     });
+  }
+
+  Widget _errorView(String msg) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: GlassPanel(
+          padding: const EdgeInsets.fromLTRB(26, 28, 26, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Design.gold.withValues(alpha: 0.12),
+                  border: Border.all(
+                      color: Design.gold.withValues(alpha: 0.35), width: 0.8),
+                ),
+                child: const Icon(Icons.cloud_off_rounded,
+                    size: 30, color: Design.gold),
+              ),
+              const SizedBox(height: 16),
+              Text('暂时没能加载未来财务',
+                  style: Design.subtitle(context)
+                      .copyWith(fontWeight: FontWeight.w600)),
+              const SizedBox(height: 6),
+              Text(msg,
+                  textAlign: TextAlign.center, style: Design.caption(context)),
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                onPressed: _load,
+                icon: const Icon(Icons.refresh, size: 18),
+                label: const Text('重试'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -132,7 +200,7 @@ class _FutureFinancePageState extends State<FutureFinancePage> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
-              ? Center(child: Text(_error!))
+              ? _errorView(_error!)
               : RefreshIndicator(
                   onRefresh: _load,
                   child: ListView(
@@ -216,12 +284,10 @@ class _FutureFinancePageState extends State<FutureFinancePage> {
                                 _overview?.allocation.loanRatio ?? 0.4;
                             Navigator.push(
                               context,
-                              MaterialPageRoute(
-                                builder: (_) => LoanCalculatorPage(
-                                  monthlyIncome: monthlyIncome,
-                                  loanRatio: loanRatio,
-                                ),
-                              ),
+                              glassRoute(LoanCalculatorPage(
+                                monthlyIncome: monthlyIncome,
+                                loanRatio: loanRatio,
+                              )),
                             );
                           },
                         ),
