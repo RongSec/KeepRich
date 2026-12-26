@@ -236,16 +236,33 @@ class _AppShellState extends State<_AppShell> {
       },
       routes: [
         GoRoute(path: '/splash', builder: (_, __) => SplashPage()),
-        GoRoute(path: '/login', builder: (_, __) => LoginPage()),
-        GoRoute(path: '/register', builder: (_, __) => RegisterPage()),
+        // 登录 / 注册也是透明页面：用不透明衬底转场（未登录 → 星空饱满 dimmed:false），
+        // 否则 登录→注册 推入时两页互透；登录成功 go('/overview') 也由衬底盖实。
+        GoRoute(
+            path: '/login',
+            pageBuilder: (_, st) =>
+                _glassSubPage(st, const LoginPage(), dimmed: false)),
+        GoRoute(
+            path: '/register',
+            pageBuilder: (_, st) =>
+                _glassSubPage(st, const RegisterPage(), dimmed: false)),
         GoRoute(
             path: '/admin/login', builder: (_, __) => AdminLoginPage()),
         GoRoute(path: '/admin', builder: (_, __) => AdminShell()),
-        GoRoute(path: '/overview', builder: (_, __) => HomePage(tab: 0)),
-        GoRoute(path: '/future', builder: (_, __) => HomePage(tab: 1)),
+        // 壳的四个 tab 路由：CustomTransitionPage + 不透明衬底（与子页同一套转场），
+        // 壳内跳转已改为 HomeShell.switchTab（不新增路由）；这里兜底深链 / go()。
         GoRoute(
-            path: '/bookkeeping', builder: (_, __) => HomePage(tab: 2)),
-        GoRoute(path: '/settings', builder: (_, __) => HomePage(tab: 3)),
+            path: '/overview',
+            pageBuilder: (_, st) => _glassSubPage(st, HomePage(tab: 0))),
+        GoRoute(
+            path: '/future',
+            pageBuilder: (_, st) => _glassSubPage(st, HomePage(tab: 1))),
+        GoRoute(
+            path: '/bookkeeping',
+            pageBuilder: (_, st) => _glassSubPage(st, HomePage(tab: 2))),
+        GoRoute(
+            path: '/settings',
+            pageBuilder: (_, st) => _glassSubPage(st, HomePage(tab: 3))),
         GoRoute(
             path: '/family',
             pageBuilder: (_, st) =>
@@ -311,16 +328,18 @@ class _AppShellState extends State<_AppShell> {
 }
 
 
-/// 推入式子页统一转场：不透明星空衬底 + 从右滑入（8% 位移）+ 轻微淡入，
+/// 推入式子页统一转场：不透明星空衬底 + 从右滑入（8% 位移），
 /// 280ms ease-out（Cubic(0.16,1,0.3,1)）；系统关闭动画时直接静态切换。
 ///
 /// 为什么不用默认转场：深色模式页面 Scaffold 透明，默认的淡入淡出会让新旧两页
-/// 互相透出（重影）；衬底不透明 + 位移滑入后，进入 / 返回都干净无叠影。
-Page<void> _glassSubPage(GoRouterState state, Widget child) {
+/// 互相透出（重影）；衬底不透明 + 纯位移滑入（不叠淡入，透明度 <1 时旧页会
+/// 透出 8% 残影）后，进入 / 返回都干净无叠影。
+Page<void> _glassSubPage(GoRouterState state, Widget child,
+    {bool dimmed = true}) {
   return CustomTransitionPage<void>(
     key: state.pageKey,
     name: state.fullPath,
-    child: GlassRouteBackdrop(child: child),
+    child: GlassRouteBackdrop(dimmed: dimmed, child: child),
     transitionDuration: const Duration(milliseconds: 280),
     reverseTransitionDuration: const Duration(milliseconds: 240),
     transitionsBuilder: (context, animation, secondaryAnimation, child) {
@@ -331,13 +350,7 @@ Page<void> _glassSubPage(GoRouterState state, Widget child) {
       )
           .chain(CurveTween(curve: const Cubic(0.16, 1.0, 0.30, 1.0)))
           .animate(animation);
-      final fade = Tween<double>(begin: 0.92, end: 1)
-          .chain(CurveTween(curve: Curves.easeOut))
-          .animate(animation);
-      return SlideTransition(
-        position: slide,
-        child: FadeTransition(opacity: fade, child: child),
-      );
+      return SlideTransition(position: slide, child: child);
     },
   );
 }

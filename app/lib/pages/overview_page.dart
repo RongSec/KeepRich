@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../design.dart';
 import '../glass.dart';
+import '../home_shell.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
@@ -415,7 +416,7 @@ class _OverviewPageState extends State<OverviewPage>
           StatLine(
             label: '未来财富（折现）',
             value: f.format(ov.futureWealth),
-            onTap: () => context.push('/future'),
+            onTap: () => _openTab(context, 1),
           ),
         ],
       ),
@@ -848,8 +849,26 @@ class _OverviewPageState extends State<OverviewPage>
             '消费额度每月按比例自动入账，无需手动存钱；月末余额一半转入下月、一半回待支配，超支则全额结转扣减下月。'),
       ],
       primaryLabel: '去记账',
-      onPrimary: () => context.push('/bookkeeping'),
+      onPrimary: () => _openTab(context, 2),
     );
+  }
+
+  /// 切换 HomePage 外壳的 tab（0 总览 / 1 未来 / 2 记账 / 3 设置）。
+  ///
+  /// 以前这里用 context.push('/future' | '/bookkeeping')，会给外壳再压一个
+  /// 新 HomePage 路由：页面 Scaffold 透明 → 转场时旧总览透出来（重叠），
+  /// 目标页还多出返回箭头。壳内跳转必须只切 tab，不产生新路由。
+  void _openTab(BuildContext context, int index) {
+    final shell = HomeShell.maybeOf(context);
+    if (shell != null) {
+      shell.switchTab(index);
+      return;
+    }
+    // 兜底：脱离 HomePage 单独挂载（如测试）时走路由切换，不抛错。
+    final router = GoRouter.maybeOf(context);
+    if (router == null) return;
+    const paths = ['/overview', '/future', '/bookkeeping', '/settings'];
+    router.go(paths[index.clamp(0, paths.length - 1)]);
   }
 
   Future<void> _showDisposableDetail(BuildContext context) async {

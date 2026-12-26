@@ -871,9 +871,18 @@ class GlassScopeToggle extends StatelessWidget {
 /// 路由转场时新旧两页同时可见，透明页面会互相透出（重影 / 旧页残留在新页上）。
 /// 子页自带不透明衬底后，滑入转场可以干净地盖住上一页，星夜观感不变。
 class GlassRouteBackdrop extends StatelessWidget {
-  const GlassRouteBackdrop({super.key, required this.child});
+  const GlassRouteBackdrop({
+    super.key,
+    required this.child,
+    this.dimmed = true,
+  });
 
   final Widget child;
+
+  /// 星空是否按「已登录变淡」口径渲染。已登录页（壳 tab + 子页）用 true，
+  /// 与全局背景 `HourglassSandBackground(dimmed: auth.isLoggedIn)` 一致；
+  /// 登录 / 注册页（未登录）传 false，保持饱满星空、切页时不闪。
+  final bool dimmed;
 
   @override
   Widget build(BuildContext context) {
@@ -885,7 +894,7 @@ class GlassRouteBackdrop extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          const HourglassSandBackground(dimmed: true),
+          HourglassSandBackground(dimmed: dimmed),
           child,
         ],
       ),
@@ -895,7 +904,10 @@ class GlassRouteBackdrop extends StatelessWidget {
 
 
 /// `Navigator.push` 用的玻璃子页路由：与 GoRouter 的 `_glassSubPage` 同一套
-/// 转场（不透明星空衬底 + 8% 位移滑入 + 轻微淡入，280ms ease-out）。
+/// 转场（不透明星空衬底 + 8% 位移滑入，280ms ease-out）。
+///
+/// 只滑入、**不做淡入**：新页一开始就完全不透明盖住旧页；任何 <1 的透明度
+/// （早年曾是 0.92→1）都会让旧页内容（尤其弹窗）透过新页看到 8% 的残影。
 Route<T> glassRoute<T>(Widget page) {
   return PageRouteBuilder<T>(
     transitionDuration: const Duration(milliseconds: 280),
@@ -909,13 +921,7 @@ Route<T> glassRoute<T>(Widget page) {
       )
           .chain(CurveTween(curve: const Cubic(0.16, 1.0, 0.30, 1.0)))
           .animate(animation);
-      final fade = Tween<double>(begin: 0.92, end: 1)
-          .chain(CurveTween(curve: Curves.easeOut))
-          .animate(animation);
-      return SlideTransition(
-        position: slide,
-        child: FadeTransition(opacity: fade, child: child),
-      );
+      return SlideTransition(position: slide, child: child);
     },
   );
 }

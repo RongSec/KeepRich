@@ -7,6 +7,7 @@ import 'future_finance_page.dart';
 import 'overview_page.dart';
 import 'settings_page.dart';
 import '../design.dart';
+import '../home_shell.dart';
 import '../glass.dart';
 import '../services/api.dart';
 import '../services/notify.dart';
@@ -120,14 +121,18 @@ class _HomePageState extends State<HomePage>
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (ctx, c) {
-        final isWide = c.maxWidth >= 720;
-        if (isWide) {
-          return _wideLayout(context, c);
-        }
-        return _narrowLayout(context);
-      },
+    // 壳内 tab 页（总览等）通过 HomeShell.switchTab 切 tab，不再 push 新路由。
+    return HomeShell(
+      switchTab: _switchTab,
+      child: LayoutBuilder(
+        builder: (ctx, c) {
+          final isWide = c.maxWidth >= 720;
+          if (isWide) {
+            return _wideLayout(context, c);
+          }
+          return _narrowLayout(context);
+        },
+      ),
     );
   }
 
