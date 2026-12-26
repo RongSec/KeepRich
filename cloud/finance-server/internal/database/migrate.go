@@ -39,6 +39,9 @@ func Migrate() error {
 		&models.DeviceCredential{},
 		&models.InviteCode{},
 		&models.InviteCodeUsage{},
+		// 外部访问密钥（脚本 / 第三方客户端调用，见 docs/API_EXTERNAL.md）。
+		// 与 backup.Tables() 的 23 表清单严格一致（追加在末尾）。
+		&models.APIToken{},
 	); err != nil {
 		return err
 	}

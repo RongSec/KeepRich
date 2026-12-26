@@ -122,6 +122,12 @@ func Register(r *gin.Engine) {
 			auth.POST("/profile", handlers.UpdateProfile)
 			auth.POST("/profile/password", handlers.ChangePassword)
 
+			// 外部访问密钥（脚本 / 第三方客户端调用，见 docs/API_EXTERNAL.md）
+			// 只能用 App 身份管理；密钥本身调这三个接口会被 handler 拒绝。
+			auth.GET("/tokens", handlers.ListAPITokens)
+			auth.POST("/tokens", handlers.CreateAPIToken)
+			auth.DELETE("/tokens/:id", handlers.RevokeAPIToken)
+
 			// 云端同步状态（登录用户可读：App 靠它驱动"同步失败"横条；
 			// 只回主机名，不回完整 URL/key）
 			auth.GET("/sync/status", handlers.SyncStatus)
