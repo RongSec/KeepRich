@@ -245,7 +245,11 @@ class _RegisterPageState extends State<RegisterPage> {
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 460),
-              child: FrostedGlass(
+              child: StaggeredAppear(
+                index: 0,
+                offsetY: 16,
+                scaleFrom: 0.96,
+                child: FrostedGlass(
                 strong: true,
                 borderRadius: const BorderRadius.all(Radius.circular(26)),
                 padding: const EdgeInsets.fromLTRB(22, 22, 22, 18),
@@ -398,6 +402,7 @@ class _RegisterPageState extends State<RegisterPage> {
                       ),
                     ),
                   ),
+                ),
             ),
           ),
         ),

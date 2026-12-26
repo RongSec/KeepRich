@@ -1,5 +1,6 @@
 import '../glass.dart';
 import 'dart:convert';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 
@@ -274,7 +275,7 @@ class _BookkeepingPageState extends State<BookkeepingPage> {
           // 列表
           Expanded(
             child: _loading && _list.isEmpty
-                ? const Center(child: CircularProgressIndicator())
+                ? _listSkeleton()
                 : RefreshIndicator(
                     onRefresh: () => _load(),
                     child: _listForTab(selectedType, selectedList),
@@ -295,10 +296,11 @@ class _BookkeepingPageState extends State<BookkeepingPage> {
     );
   }
 
-  // 当前 tab 的列表：按日期分组，每组一个日期头 + 一张深色圆角卡片
+  // 当前 tab 的列表：按日期分组，日期头吸顶（磨砂细条），每组一张深色圆角卡片
   Widget _listForTab(String type, List<TxRecord> list) {
     if (list.isEmpty) {
       return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
         children: [
           const SizedBox(height: 60),
           Center(
@@ -313,27 +315,96 @@ class _BookkeepingPageState extends State<BookkeepingPage> {
       );
     }
     final groups = _groupByDate(list);
-    return ListView(
-      padding: const EdgeInsets.only(bottom: 12),
-      children: [
-        for (final g in groups) ...[
-          _dateGroupHeader(g),
-          _dateGroupCard(g),
-        ],
-        if (_list.length < _total)
-          TextButton(
-            onPressed: () {
-              _page += 1;
-              _load(reset: false);
-            },
-            child: const Text('加载更多'),
-          )
-        else
-          const Padding(
-            padding: EdgeInsets.all(16),
-            child: Center(child: Text('没有更多了')),
+    return CustomScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      slivers: [
+        // 每组用 SliverMainAxisGroup 包住：组内日期头吸顶，滚出本组时被下一组顶出，
+        // 不会像裸 SliverPersistentHeader 那样在顶部越叠越多。
+        for (var gi = 0; gi < groups.length; gi++)
+          SliverMainAxisGroup(
+            slivers: [
+              SliverPersistentHeader(
+                pinned: true,
+                delegate: _DateStickyHeader(groups[gi].label),
+              ),
+              SliverToBoxAdapter(
+                child: StaggeredAppear(
+                  index: gi,
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: _dateGroupCard(groups[gi]),
+                  ),
+                ),
+              ),
+            ],
           ),
+        SliverToBoxAdapter(
+          child: _list.length < _total
+              ? TextButton(
+                  onPressed: () {
+                    _page += 1;
+                    _load(reset: false);
+                  },
+                  child: const Text('加载更多'),
+                )
+              : const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Center(child: Text('没有更多了')),
+                ),
+        ),
+        const SliverToBoxAdapter(child: SizedBox(height: 12)),
       ],
+    );
+  }
+
+  /// 首次无缓存 / 切 tab 无本地缓存时的骨架屏：三组「日期头 + 玻璃卡行」。
+  Widget _listSkeleton() {
+    return GlassSkeleton(
+      child: ListView(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.only(bottom: 12),
+        children: [
+          for (var g = 0; g < 3; g++) ...[
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 14, 16, 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: SkeletonBox(width: 76, height: 14),
+              ),
+            ),
+            GlassPanel(
+              borderRadius: BorderRadius.circular(14),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: Column(
+                children: [
+                  for (var i = 0; i < (g == 2 ? 2 : 3); i++)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 12),
+                      child: Row(
+                        children: [
+                          SkeletonBox(width: 36, height: 36, radius: 18),
+                          SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                SkeletonBox(width: 112, height: 12),
+                                SizedBox(height: 8),
+                                SkeletonBox(width: 148, height: 10),
+                              ],
+                            ),
+                          ),
+                          SizedBox(width: 12),
+                          SkeletonBox(width: 64, height: 16),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 
@@ -350,21 +421,6 @@ class _BookkeepingPageState extends State<BookkeepingPage> {
           .add(tx);
     }
     return map.values.toList();
-  }
-
-  // 日期分组头：只显示日期（不再跟随 支出/收入 合计）
-  Widget _dateGroupHeader(_DayGroup g) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: Text(g.label,
-            style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.text)),
-      ),
-    );
   }
 
   // 每个日期组一张深色圆角卡片，账单行在卡片内
@@ -978,6 +1034,57 @@ class _DayGroup {
   double get expenseSum => _sumOf(TxType.expense);
   double get incomeSum => _sumOf(TxType.income);
   double get transferSum => _sumOf(TxType.transfer);
+}
+
+/// 吸顶日期头：38px 高的磨砂细条（blur 16 + 主题色半透底），
+/// 滚过时在底部压一条发丝线；日期文案与旧样式保持一致（只显示日期）。
+class _DateStickyHeader extends SliverPersistentHeaderDelegate {
+  const _DateStickyHeader(this.label);
+
+  final String label;
+  static const double extent = 38;
+
+  @override
+  double get minExtent => extent;
+
+  @override
+  double get maxExtent => extent;
+
+  @override
+  Widget build(
+      BuildContext context, double shrinkOffset, bool overlapsContent) {
+    final dark = Design.isDark(context);
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+        child: Container(
+          height: extent,
+          alignment: Alignment.centerLeft,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          decoration: BoxDecoration(
+            color: dark ? const Color(0x99101018) : const Color(0xBAF5F5FA),
+            border: Border(
+              bottom: BorderSide(
+                color: overlapsContent
+                    ? Design.hairline(context)
+                    : Colors.transparent,
+                width: 0.5,
+              ),
+            ),
+          ),
+          child: Text(label,
+              style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: Design.primaryText(context))),
+        ),
+      ),
+    );
+  }
+
+  @override
+  bool shouldRebuild(covariant _DateStickyHeader oldDelegate) =>
+      oldDelegate.label != label;
 }
 
 /// 账单行：左=分类图标，中=分类名 + `MM/dd HH:mm | 备注`，右=金额。

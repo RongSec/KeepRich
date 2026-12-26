@@ -415,6 +415,7 @@ class StaggeredAppear extends StatefulWidget {
     this.step = const Duration(milliseconds: 45),
     this.maxDelay = const Duration(milliseconds: 220),
     this.offsetY = 10,
+    this.scaleFrom = 1,
   });
 
   final Widget child;
@@ -423,18 +424,17 @@ class StaggeredAppear extends StatefulWidget {
   final Duration maxDelay;
   final double offsetY;
 
+  /// 入场起始缩放（1 = 不缩放；登录卡 / 注册卡用 0.96 做轻微「浮起」）。
+  final double scaleFrom;
+
   @override
   State<StaggeredAppear> createState() => _StaggeredAppearState();
 }
 
 class _StaggeredAppearState extends State<StaggeredAppear>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-    vsync: this,
-    duration: Motion.slow,
-  );
-  late final Animation<double> _curve =
-      CurvedAnimation(parent: _c, curve: Motion.easeOut);
+  late final AnimationController _c = AnimationController(vsync: this);
+  late Animation<double> _curve = const AlwaysStoppedAnimation<double>(1);
   bool _started = false;
 
   @override
@@ -443,14 +443,25 @@ class _StaggeredAppearState extends State<StaggeredAppear>
     if (_started) return;
     _started = true;
     if (Motion.reduced(context)) {
+      _curve = const AlwaysStoppedAnimation<double>(1);
       _c.value = 1;
       return;
     }
+    // 延迟直接并进同一条控制器的时长（Interval 曲线），不再用 Future.delayed：
+    // 少一个计时器，组件销毁时也不会留下待处理的 Timer。
     var delay = widget.step * widget.index;
     if (delay > widget.maxDelay) delay = widget.maxDelay;
-    Future<void>.delayed(delay, () {
-      if (mounted) _c.forward();
-    });
+    final total = delay + Motion.slow;
+    _c.duration = total;
+    _curve = CurvedAnimation(
+      parent: _c,
+      curve: Interval(
+        delay.inMilliseconds / total.inMilliseconds,
+        1,
+        curve: Motion.easeOut,
+      ),
+    );
+    _c.forward(from: 0);
   }
 
   @override
@@ -462,16 +473,131 @@ class _StaggeredAppearState extends State<StaggeredAppear>
   @override
   Widget build(BuildContext context) {
     final dy = Motion.reduced(context) ? 0.0 : widget.offsetY;
+    final from = widget.scaleFrom;
     return FadeTransition(
       opacity: _curve,
       child: AnimatedBuilder(
         animation: _curve,
         child: widget.child,
-        builder: (ctx, child) => Transform.translate(
-          offset: Offset(0, dy * (1 - _curve.value)),
-          child: child,
-        ),
+        builder: (ctx, child) {
+          Widget out = Transform.translate(
+            offset: Offset(0, dy * (1 - _curve.value)),
+            child: child,
+          );
+          if (from != 1) {
+            out = Transform.scale(
+              scale: from + (1 - from) * _curve.value,
+              child: out,
+            );
+          }
+          return out;
+        },
       ),
+    );
+  }
+}
+
+/// 骨架屏容器：首次无本地缓存时替代转圈加载。
+/// 内部所有 [SkeletonBox] 共享同一个 1.4s 循环的微光动画（只动渐变位置）；
+/// 系统关闭动画时占位条静态显示。
+class GlassSkeleton extends StatefulWidget {
+  const GlassSkeleton({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<GlassSkeleton> createState() => _GlassSkeletonState();
+}
+
+class _GlassSkeletonState extends State<GlassSkeleton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1400),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (Motion.reduced(context)) {
+      _c.stop();
+    } else if (!_c.isAnimating) {
+      _c.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _SkeletonScope(animation: _c, child: widget.child);
+  }
+}
+
+class _SkeletonScope extends InheritedWidget {
+  const _SkeletonScope({required this.animation, required super.child});
+
+  final Animation<double> animation;
+
+  @override
+  bool updateShouldNotify(_SkeletonScope oldWidget) =>
+      oldWidget.animation != animation;
+
+  static Animation<double>? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_SkeletonScope>()?.animation;
+}
+
+/// 单根骨架占位条：烟色玻璃底 + 微光扫过；不放在 [GlassSkeleton] 里时静态。
+class SkeletonBox extends StatelessWidget {
+  const SkeletonBox({
+    super.key,
+    this.width,
+    this.height = 14,
+    this.radius = 8,
+  });
+
+  final double? width;
+  final double height;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Design.isDark(context);
+    final base = dark ? const Color(0x1FFFFFFF) : const Color(0x12000000);
+    final hi = dark ? const Color(0x3DFFFFFF) : const Color(0x2E000000);
+    final anim = _SkeletonScope.maybeOf(context);
+
+    Widget bar(double t) {
+      // 微光带宽度约 0.7 个对齐单位，从左外侧扫到右外侧
+      final begin = -1.35 + 2.7 * t;
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(radius),
+          color: anim == null ? base : null,
+          gradient: anim == null
+              ? null
+              : LinearGradient(
+                  begin: Alignment(begin, 0),
+                  end: Alignment(begin + 0.7, 0),
+                  colors: [base, hi, base],
+                ),
+        ),
+      );
+    }
+
+    return SizedBox(
+      width: width,
+      height: height,
+      child: anim == null
+          ? bar(0)
+          : AnimatedBuilder(
+              animation: anim,
+              builder: (_, __) => bar(Curves.easeInOut.transform(anim.value)),
+            ),
     );
   }
 }

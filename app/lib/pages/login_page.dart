@@ -354,12 +354,17 @@ class _LoginPageState extends State<LoginPage>
                 children: [
                   const WebUpdateBanner(),
                   const SizedBox(height: 8),
-                  _glassCard(_buildBody(accounts, defaultAccount)),
+                  StaggeredAppear(
+                    index: 0,
+                    offsetY: 16,
+                    scaleFrom: 0.96,
+                    child: _glassCard(_buildBody(accounts, defaultAccount)),
+                  ),
                   const SizedBox(height: 14),
-                  const _ServerChip(),
+                  const StaggeredAppear(index: 1, child: _ServerChip()),
                   if (kIsWeb) ...[
                     const SizedBox(height: 16),
-                    const _ServerQrCard(),
+                    const StaggeredAppear(index: 2, child: _ServerQrCard()),
                   ],
                 ],
               ),

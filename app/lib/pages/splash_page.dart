@@ -30,6 +30,7 @@ class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
   bool _minElapsed = false;
   bool _ready = false;
   bool _navigated = false;
+  bool _leaving = false;
 
   @override
   void initState() {
@@ -111,9 +112,10 @@ class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
       context.read<AuthState>().removeListener(_authListener!);
     }
     final auth = context.read<AuthState>();
+    String dest;
     if (auth.isLoggedIn) {
       // 桌面小卡片深链：加号直达记账并直接弹出表单，其余进总览
-      String dest = '/overview';
+      dest = '/overview';
       try {
         final uri = await (_launchUri ??
             HomeWidget.initiallyLaunchedFromHomeWidget());
@@ -122,10 +124,18 @@ class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
           BookkeepingPage.requestAdd();
         }
       } catch (_) {}
-      if (mounted) context.go(dest);
     } else {
-      if (mounted) context.go('/login');
+      dest = '/login';
     }
+    if (!mounted) return;
+    // 离场过渡：开屏内容先淡出 + 轻微放大 160ms 再换页，
+    // 避免开屏标语与首页内容在同一帧叠在一起闪一下。
+    if (!MediaQuery.disableAnimationsOf(context)) {
+      setState(() => _leaving = true);
+      await Future<void>.delayed(const Duration(milliseconds: 160));
+      if (!mounted) return;
+    }
+    context.go(dest);
   }
 
   @override
@@ -165,7 +175,15 @@ class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
             ),
           ),
           Center(
-            child: FadeTransition(
+            child: AnimatedOpacity(
+              opacity: _leaving ? 0 : 1,
+              duration: const Duration(milliseconds: 160),
+              curve: Curves.easeOut,
+              child: AnimatedScale(
+                scale: _leaving ? 1.04 : 1,
+                duration: const Duration(milliseconds: 160),
+                curve: Curves.easeOut,
+                child: FadeTransition(
               opacity: _fadeAnim,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -239,6 +257,8 @@ class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
                     ),
                   ),
                 ],
+              ),
+            ),
               ),
             ),
           ),

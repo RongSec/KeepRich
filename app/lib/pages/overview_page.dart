@@ -276,7 +276,73 @@ class _OverviewPageState extends State<OverviewPage>
         ),
       );
     }
-    return const Center(child: CircularProgressIndicator());
+    return _skeleton();
+  }
+
+  /// 首次无缓存时的骨架屏：照着真实首屏的骨架（财富大数字 → 可用资金 → 财务统筹 → 大件规划）占位。
+  Widget _skeleton() {
+    Widget bar(double width, double height, {double radius = 8}) => Align(
+          alignment: Alignment.centerLeft,
+          child: SkeletonBox(width: width, height: height, radius: radius),
+        );
+    return GlassSkeleton(
+      child: ListView(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+        children: [
+          bar(88, 13),
+          const SizedBox(height: 14),
+          bar(232, 40, radius: 12),
+          const SizedBox(height: 12),
+          bar(156, 12),
+          const SizedBox(height: 28),
+          bar(96, 15),
+          const SizedBox(height: 8),
+          bar(148, 11),
+          const SizedBox(height: 12),
+          _skeletonPanel(3),
+          const SizedBox(height: 26),
+          bar(96, 15),
+          const SizedBox(height: 8),
+          bar(130, 11),
+          const SizedBox(height: 12),
+          _skeletonPanel(2),
+          const SizedBox(height: 26),
+          _skeletonPanel(3),
+        ],
+      ),
+    );
+  }
+
+  Widget _skeletonPanel(int rows) {
+    return GlassPanel(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        children: [
+          for (var i = 0; i < rows; i++) ...[
+            if (i > 0) const SizedBox(height: 18),
+            const Row(
+              children: [
+                SkeletonBox(width: 36, height: 36, radius: 12),
+                SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SkeletonBox(width: 98, height: 12),
+                      SizedBox(height: 8),
+                      SkeletonBox(width: 64, height: 10),
+                    ],
+                  ),
+                ),
+                SizedBox(width: 12),
+                SkeletonBox(width: 70, height: 16),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
   }
 
   /// 一屏的主角：总财富大数字 + 一句话说明

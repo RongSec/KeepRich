@@ -137,6 +137,97 @@ class _FutureFinancePageState extends State<FutureFinancePage> {
     });
   }
 
+  /// 首次无缓存时的骨架屏：待还款大卡 → 两排 2×2 贷款/福利卡 → 明细行。
+  Widget _skeleton() {
+    return GlassSkeleton(
+      child: ListView(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(16),
+        children: [
+          const GlassPanel(
+            padding: EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    SkeletonBox(width: 104, height: 13),
+                    Spacer(),
+                    SkeletonBox(width: 64, height: 22, radius: 11),
+                  ],
+                ),
+                SizedBox(height: 14),
+                SkeletonBox(width: 188, height: 34, radius: 10),
+                SizedBox(height: 12),
+                SkeletonBox(width: 136, height: 11),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(child: _skeletonCard()),
+              const SizedBox(width: 12),
+              Expanded(child: _skeletonCard()),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(child: _skeletonCard()),
+              const SizedBox(width: 12),
+              Expanded(child: _skeletonCard()),
+            ],
+          ),
+          const SizedBox(height: 12),
+          GlassPanel(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              children: [
+                for (var i = 0; i < 3; i++) ...[
+                  if (i > 0) const SizedBox(height: 16),
+                  const Row(
+                    children: [
+                      SkeletonBox(width: 32, height: 32, radius: 10),
+                      SizedBox(width: 12),
+                      Expanded(child: SkeletonBox(width: 110, height: 12)),
+                      SizedBox(width: 12),
+                      SkeletonBox(width: 80, height: 14),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _skeletonCard() {
+    return const GlassPanel(
+      padding: EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              SkeletonBox(width: 36, height: 36, radius: 12),
+              SizedBox(width: 10),
+              Expanded(child: SkeletonBox(width: 64, height: 13)),
+            ],
+          ),
+          SizedBox(height: 14),
+          SkeletonBox(width: 96, height: 18, radius: 6),
+          SizedBox(height: 12),
+          SkeletonBox(height: 8, radius: 4),
+          SizedBox(height: 10),
+          SkeletonBox(width: 78, height: 10),
+        ],
+      ),
+    );
+  }
+
   Widget _errorView(String msg) {
     return Center(
       child: Padding(
@@ -198,7 +289,7 @@ class _FutureFinancePageState extends State<FutureFinancePage> {
         ],
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? _skeleton()
           : _error != null
               ? _errorView(_error!)
               : RefreshIndicator(
