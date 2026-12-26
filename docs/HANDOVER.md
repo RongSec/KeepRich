@@ -313,7 +313,7 @@ startCmd   = chmod +x ./finance-app-x64 && PORT=${PORT:-3000} APP_PORT=${PORT:-3
 5. 用 `cloud/finance-server/apk/` 的**同一次构建**覆盖 Release 资产（`gh release upload vX.Y.Z ... --clobber`），生成/保留 `SHA256SUMS.txt`。
 6. 发布云端（参数见 §5.4）；登记 `app_versions`（管理后台或 API：platform/version/buildNumber/published/grayPercent/apkUrl/sha256）。
 7. 验收：`bash scripts/verify_deploy.sh` 8/8 PASS；旧版本查更新应 `updateAvailable=true`，新版本应 `false`。
-8. 注意：`v1.1.0`（1.1.0+83）之后的后端新增（API Key、文档/脚本）只部署了云端后端，**没有重新发 App 版本**；本地 `main` 已有 3 个提交未推送（`0ee3a7f`、`ac59391`、`d42392f`）。
+8. 注意：`v1.1.0`（1.1.0+83）之后的后端新增（API Key、文档/脚本）只部署了云端后端，**没有重新发 App 版本**；本地 `main` 领先 `origin/main`（API Key、云端镜像、云服务直连、本交接/迁移文档等提交均未推送，`origin/main` 仍停在 `v1.1.0` 的 `c280f10`）。
 
 ---
 
@@ -355,7 +355,7 @@ startCmd   = chmod +x ./finance-app-x64 && PORT=${PORT:-3000} APP_PORT=${PORT:-3
 **待办 / 风险（优先级从高到低）**
 
 1. **轮换云端 JWT 密钥**（当前 `dev-access-secret`/`dev-refresh-secret`）与 `admin` 默认口令（如未改）。
-2. **推送本地 3 个提交到 GitHub**（`0ee3a7f` API Key、`ac59391` 云端镜像、`d42392f` 云服务文档）——当前 `origin/main` 仍停在 `v1.1.0`。
+2. **推送本地提交到 GitHub**（API Key `0ee3a7f`、云端镜像 `ac59391`、云服务文档 `d42392f`、交接/迁移文档 `f2d4ae9` 及后续修复提交，均未推送）——当前 `origin/main` 仍停在 `v1.1.0`。
 3. 若要 App 内可视化管理 API Key：在设置页加「外部访问」入口（本次未改 App，避免无谓发版）；需要时再做并升版本发版。
 4. 清理 GitHub Variable `API_BASE_URL`（旧 IP `103.236.92.33:28080` 已不可达）与遗留 `deploy.yml`（或补齐其 Secrets）。
 5. 云服务 `publishableKey` 泄露风险：只放 sidecar；若已外泄，在云服务控制台重置并更新 `cloud/secrets/cloudsync.local.yaml`。

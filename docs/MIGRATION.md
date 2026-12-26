@@ -19,7 +19,7 @@
 
 | # | 资产 | 本地位置 / 标识 | 是否入库 | 丢了会怎样 | 带走方式 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | 源码与历史 | `https://github.com/RongSec/KeepRich`（`main`） | ✅ | — | `git clone`（注意本地有 3 个未推送提交，先 `git push` 或 `git bundle`） |
+| 1 | 源码与历史 | `https://github.com/RongSec/KeepRich`（`main`） | ✅ | — | `git clone`（注意本地 `main` 领先 `origin/main`，先 `git push` 或 `git bundle`） |
 | 2 | **Android 签名 keystore + 口令** | `app/android/app/upload-keystore.jks`、`app/android/key.properties` | ❌ | 新包签名不同，**已装用户无法覆盖升级**，必须卸载重装（本地数据丢） | 加密备份 + 安全通道；口令见 `CREDENTIALS.local.md` §3 |
 | 3 | **云服务 sidecar** | `cloud/secrets/cloudsync.local.yaml`（publishableKey + sharecode + endpoint） | ❌ | 云端数据无法读写（服务端启动拉不到快照） | 加密备份 + 安全通道 |
 | 4 | **凭证真实值文件** | `docs/CREDENTIALS.local.md`（本次新建） | ❌ | 接手人拿不到口令/密钥/指纹 | 加密备份 + 安全通道 |
