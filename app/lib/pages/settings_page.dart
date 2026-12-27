@@ -2,7 +2,6 @@ import '../glass.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
 import '../config.dart';
@@ -89,42 +88,42 @@ class _SettingsPageState extends State<SettingsPage> {
           GlassPanel(
             padding: const EdgeInsets.all(16),
             child: Row(
-                children: [
-                  // 用 AccountAvatar：有头像图（网络/data URI）就显示图，否则首字兜底
-                  AccountAvatar(
-                    avatar: user?.avatar ?? '',
-                    nickname: user?.nickname ?? '',
-                    username: user?.username ?? '',
-                    size: 60,
+              children: [
+                // 用 AccountAvatar：有头像图（网络/data URI）就显示图，否则首字兜底
+                AccountAvatar(
+                  avatar: user?.avatar ?? '',
+                  nickname: user?.nickname ?? '',
+                  username: user?.username ?? '',
+                  size: 60,
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                          displayName(
+                              user?.nickname ?? '', user?.username ?? ''),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 2),
+                      Text(user?.email ?? user?.phone ?? '',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall),
+                    ],
                   ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                            displayName(
-                                user?.nickname ?? '', user?.username ?? ''),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w700)),
-                        const SizedBox(height: 2),
-                        Text(user?.email ?? user?.phone ?? '',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.bodySmall),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                      icon: const Icon(Icons.edit_outlined),
-                      tooltip: '编辑资料',
-                      onPressed: () => context.push('/security')),
-                ],
-              ),
+                ),
+                IconButton(
+                    icon: const Icon(Icons.edit_outlined),
+                    tooltip: '编辑资料',
+                    onPressed: () => context.push('/security')),
+              ],
+            ),
           ),
 
           // ── 通用 ──
@@ -247,50 +246,92 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   /// 检查更新（Web 刷新 / 移动端在线升级）
+  ///
+  /// 无论有没有新版本，都展示「当前版本 / 最新版本」两个正式版本号
+  /// （如 v1.2.0）。构建号（+2084 这类）只用于内部比较，不展示给用户。
   Future<void> _checkUpdate(BuildContext context) async {
     if (kIsWeb) {
       final info = await WebUpdater.instance.check(force: true);
       if (!context.mounted) return;
-      if (info == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('当前已是最新版本')),
-        );
-        return;
-      }
+      final current = AppConfig.appVersion;
+      final latest = info?.version ?? current;
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: Text('发现新版本 v${info.version}'),
-          content: Text(info.notes.isEmpty ? '点击刷新即可加载最新界面。' : info.notes),
+          title: const Text('检查更新'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              VersionLine(label: '当前版本', version: 'v$current'),
+              const SizedBox(height: 6),
+              VersionLine(label: '最新版本', version: 'v$latest'),
+              const SizedBox(height: 14),
+              Text(info == null
+                  ? '当前已是最新版本'
+                  : (info.notes.isEmpty
+                      ? '发现新版本 v${info.version}，点击立即刷新即可加载最新界面。'
+                      : info.notes)),
+            ],
+          ),
           actions: [
-            TextButton(
+            if (info == null)
+              FilledButton(
                 onPressed: () => Navigator.pop(ctx),
-                child: const Text('稍后')),
-            FilledButton(
-              onPressed: () {
-                Navigator.pop(ctx);
-                WebUpdater.instance.applyUpdate();
-              },
-              child: const Text('立即刷新'),
-            ),
+                child: const Text('知道了'),
+              )
+            else ...[
+              TextButton(
+                  onPressed: () => Navigator.pop(ctx), child: const Text('稍后')),
+              FilledButton(
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  WebUpdater.instance.applyUpdate();
+                },
+                child: const Text('立即刷新'),
+              ),
+            ],
           ],
         ),
       );
       return;
     }
-    final info = await UpdaterService.check();
+
+    final res = await UpdaterService.checkDetailed();
     if (!context.mounted) return;
-    if (info != null) {
-      UpdaterService.checkAndPrompt(context);
-    } else {
-      final pkg = await PackageInfo.fromPlatform();
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('当前已是最新版本 v${pkg.version}+${pkg.buildNumber}（服务端无更新构建）'),
-        ),
-      );
+    if (res.info != null) {
+      await UpdaterService.showUpdateDialog(context, res.info!,
+          currentVersion: res.currentVersion);
+      return;
     }
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('检查更新'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            VersionLine(label: '当前版本', version: 'v${res.currentVersion}'),
+            const SizedBox(height: 6),
+            VersionLine(
+              label: '最新版本',
+              version: res.ok
+                  ? 'v${res.latestVersion ?? res.currentVersion}'
+                  : '获取失败',
+            ),
+            const SizedBox(height: 14),
+            Text(res.ok ? '当前已是最新版本' : '检查更新失败，请检查网络后重试'),
+          ],
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('知道了'),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -687,12 +728,11 @@ class _NotificationsPageState extends State<NotificationsPage> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.cloud_off,
-                          size: 48, color: AppTheme.line),
+                      Icon(Icons.cloud_off, size: 48, color: AppTheme.line),
                       const SizedBox(height: 8),
                       Text(_error!,
-                          style: TextStyle(
-                              color: AppTheme.textDim, fontSize: 13)),
+                          style:
+                              TextStyle(color: AppTheme.textDim, fontSize: 13)),
                       const SizedBox(height: 12),
                       OutlinedButton.icon(
                         onPressed: _load,
@@ -782,8 +822,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                               height: 8,
                               margin: const EdgeInsets.only(left: 6),
                               decoration: BoxDecoration(
-                                  color: Design.gain,
-                                  shape: BoxShape.circle),
+                                  color: Design.gain, shape: BoxShape.circle),
                             ),
                         ],
                       ),
@@ -943,7 +982,7 @@ class _UserManagementPageState extends State<UserManagementPage> {
               child: const Text('取消')),
           FilledButton(
             style: FilledButton.styleFrom(
-                  backgroundColor: Theme.of(context).colorScheme.error),
+                backgroundColor: Theme.of(context).colorScheme.error),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('移除'),
           ),
@@ -971,7 +1010,7 @@ class _UserManagementPageState extends State<UserManagementPage> {
               child: const Text('取消')),
           FilledButton(
             style: FilledButton.styleFrom(
-                  backgroundColor: Theme.of(context).colorScheme.error),
+                backgroundColor: Theme.of(context).colorScheme.error),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('立即删除'),
           ),
@@ -982,9 +1021,8 @@ class _UserManagementPageState extends State<UserManagementPage> {
     final r = await ApiClient.instance.forceDeleteFamily();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content:
-            Text(r.ok ? '家庭已删除' : (r.message.isEmpty ? '失败' : r.message)),
-            duration: const Duration(milliseconds: 1100)));
+        content: Text(r.ok ? '家庭已删除' : (r.message.isEmpty ? '失败' : r.message)),
+        duration: const Duration(milliseconds: 1100)));
     Navigator.pop(context);
   }
 
@@ -1014,8 +1052,7 @@ class _UserManagementPageState extends State<UserManagementPage> {
                                 color: Design.wealth(context), size: 20),
                             const SizedBox(width: 8),
                             Expanded(
-                                child: Text(
-                                    '你是家庭管理员，可管理成员角色与执行冷静期到期后的家庭删除',
+                                child: Text('你是家庭管理员，可管理成员角色与执行冷静期到期后的家庭删除',
                                     style: Design.caption(context)
                                         .copyWith(fontSize: 13))),
                             const SizedBox(width: 6),
@@ -1060,7 +1097,8 @@ class _UserManagementPageState extends State<UserManagementPage> {
                                 ],
                               )
                             : (m.isAdmin
-                                ? Icon(Icons.star, color: Design.wealth(context))
+                                ? Icon(Icons.star,
+                                    color: Design.wealth(context))
                                 : null),
                       );
                     }),

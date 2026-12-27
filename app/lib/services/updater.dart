@@ -20,6 +20,7 @@ class AppUpdateInfo {
   final int buildNumber;
   final String notes;
   final String apkUrl;
+
   /// 云服务代理下载地址（GitHub 直连失败时的兜底，设备只需能访问服务端）
   final String fallbackUrl;
   final String sha256;
@@ -58,17 +59,72 @@ class AppUpdateInfo {
       );
 }
 
+/// 「检查更新」的完整结果：即使没有新版本也带回正式的最新版本号供 UI 展示。
+class UpdateCheckResult {
+  /// 是否成功拿到服务端版本信息
+  final bool ok;
+
+  /// 当前版本（正式版本号，如 1.2.0；不含构建号）
+  final String currentVersion;
+
+  /// 最新版本（正式版本号，如 1.2.0）；检查失败时为 null
+  final String? latestVersion;
+
+  /// 有新版本时的完整更新信息；没有更新或检查失败时为 null
+  final AppUpdateInfo? info;
+
+  const UpdateCheckResult({
+    required this.ok,
+    required this.currentVersion,
+    this.latestVersion,
+    this.info,
+  });
+}
+
+/// 版本信息行：左侧标签 + 右侧正式版本号（v1.2.0 这种，绝不展示构建号）
+class VersionLine extends StatelessWidget {
+  final String label;
+  final String version;
+  const VersionLine({super.key, required this.label, required this.version});
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    return Row(
+      children: [
+        Text(label, style: TextStyle(fontSize: 14, color: muted)),
+        const Spacer(),
+        Text(version,
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+      ],
+    );
+  }
+}
+
 /// 在线更新服务（GitHub Releases 分发 + 后端灰度/强更控制）
 class UpdaterService {
   /// 生成/读取设备 ID（灰度哈希用，非敏感）。
   /// v0.5.0 起统一由 [DeviceIdentity] 提供，保证与登录/设备凭据是同一个 ID。
   static Future<String> _deviceId() => DeviceIdentity.id();
 
-  /// 检查更新；无更新/非 Android 平台返回 null
+  /// 检查更新；无更新/非 Android 平台返回 null（启动时静默检查用）
   static Future<AppUpdateInfo?> check() async {
-    if (kIsWeb || !Platform.isAndroid) return null;
+    final res = await checkDetailed();
+    return res.info;
+  }
+
+  /// 检查更新并带回「当前版本 / 最新版本」（设置页手动点「检查更新」用）。
+  ///
+  /// 对外展示只用正式版本号（如 1.2.0）。构建号 / ABI 前缀（+2084）只在内部
+  /// 比较更新时使用，不展示给用户。
+  static Future<UpdateCheckResult> checkDetailed() async {
+    if (kIsWeb || !Platform.isAndroid) {
+      return const UpdateCheckResult(ok: false, currentVersion: '');
+    }
+    var current = '';
     try {
       final pkg = await PackageInfo.fromPlatform();
+      current = pkg.version; // versionName：正式版本号，不含构建号
       final did = await _deviceId();
       // 设备 ABI：GitHub Release 按架构分发包（arm64-v8a / armeabi-v7a / x86_64）
       String? abi;
@@ -79,33 +135,50 @@ class UpdaterService {
 
       final r = await ApiClient.instance.checkAppVersion(
         platform: 'android',
-        current: pkg.version,
+        current: current,
         did: did,
         abi: abi,
-        build: pkg.buildNumber,
+        build: pkg.buildNumber, // 仅内部比较用（设备口径的 versionCode）
       );
-      if (!r.ok || r.data == null) return null;
+      if (!r.ok || r.data == null) {
+        return UpdateCheckResult(ok: false, currentVersion: current);
+      }
       final data = r.data!;
       // 后端拿不到 GitHub（沙箱出网受限等）时，App 直连 GitHub 兜底
       if (data['version'] == null || (data['version'] as String).isEmpty) {
         final repo = (data['githubRepo'] as String?) ?? '';
-        if (repo.isEmpty) return null;
-        final direct = await _checkGitHubDirect(repo, pkg.version, abi);
-        return direct;
+        if (repo.isEmpty) {
+          return UpdateCheckResult(ok: false, currentVersion: current);
+        }
+        final direct = await _checkGitHubDirect(repo, current, abi);
+        if (direct == null) {
+          return UpdateCheckResult(ok: false, currentVersion: current);
+        }
+        final hasUpdate =
+            direct.updateAvailable && _versionLess(current, direct.version);
+        return UpdateCheckResult(
+          ok: true,
+          currentVersion: current,
+          latestVersion: direct.version,
+          info: hasUpdate ? direct : null,
+        );
       }
       final info = AppUpdateInfo.fromJson(data);
-      // 本地防线：后端误判或同版本同构建时绝不弹窗。
+      // 本地防线：后端误判或同版本同构建时不提示更新。
       // 注意不能只比 version —— 若发版时误复用版本号但 buildNumber 递增，
       // 仍要让客户端收到更新（后端已按 version + build 判定）。
-      if (!info.updateAvailable) return null;
       final localBuild = int.tryParse(pkg.buildNumber) ?? 0;
-      if (info.version == pkg.version && info.buildNumber <= localBuild) {
-        return null;
-      }
-      return info;
+      final available = info.updateAvailable &&
+          !(info.version == current && info.buildNumber <= localBuild);
+      return UpdateCheckResult(
+        ok: true,
+        currentVersion: current,
+        latestVersion: info.version,
+        info: available ? info : null,
+      );
     } catch (e) {
       debugPrint('[updater] check failed: $e');
-      return null;
+      return UpdateCheckResult(ok: false, currentVersion: current);
     }
   }
 
@@ -118,8 +191,8 @@ class UpdaterService {
         receiveTimeout: const Duration(seconds: 15),
       ));
       dio.options.headers['User-Agent'] = 'keeprich-app';
-      final resp = await dio.get(
-          'https://api.github.com/repos/$repo/releases/latest');
+      final resp =
+          await dio.get('https://api.github.com/repos/$repo/releases/latest');
       final rel = resp.data as Map<String, dynamic>;
       final version =
           ((rel['tag_name'] as String?) ?? '').replaceFirst(RegExp('^v'), '');
@@ -173,15 +246,34 @@ class UpdaterService {
 
   /// 静默检查 + 弹窗引导更新（启动后调用一次）
   static Future<void> checkAndPrompt(BuildContext context) async {
-    final info = await check();
+    final res = await checkDetailed();
+    final info = res.info;
     if (info == null || !context.mounted) return;
-    await showDialog<void>(
+    await showUpdateDialog(context, info, currentVersion: res.currentVersion);
+  }
+
+  /// 「发现新版本」弹窗：同时展示当前版本与最新版本（均为正式版本号）
+  static Future<void> showUpdateDialog(BuildContext context, AppUpdateInfo info,
+      {String? currentVersion}) {
+    return showDialog<void>(
       context: context,
       barrierDismissible: !info.forceUpdate, // 强更不可取消
       builder: (ctx) => AlertDialog(
         title: Text('发现新版本 v${info.version}'),
         content: SingleChildScrollView(
-          child: Text(info.notes.isEmpty ? '发现新版本，请更新后使用。' : info.notes),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (currentVersion != null && currentVersion.isNotEmpty) ...[
+                VersionLine(label: '当前版本', version: 'v$currentVersion'),
+                const SizedBox(height: 6),
+              ],
+              VersionLine(label: '最新版本', version: 'v${info.version}'),
+              const SizedBox(height: 14),
+              Text(info.notes.isEmpty ? '发现新版本，请更新后使用。' : info.notes),
+            ],
+          ),
         ),
         actions: [
           if (!info.forceUpdate)
@@ -190,7 +282,7 @@ class UpdaterService {
           FilledButton(
             onPressed: () {
               Navigator.pop(ctx);
-              _downloadAndInstall(context, info);
+              downloadAndInstall(context, info);
             },
             child: const Text('立即更新'),
           ),
@@ -198,6 +290,11 @@ class UpdaterService {
       ),
     );
   }
+
+  /// 供设置页「检查更新」弹窗调用：下载 APK → 校验 sha256 → 调起系统安装
+  static Future<void> downloadAndInstall(
+          BuildContext context, AppUpdateInfo info) =>
+      _downloadAndInstall(context, info);
 
   /// 下载 APK → 校验 sha256 → 调起系统安装
   static Future<void> _downloadAndInstall(
