@@ -84,6 +84,10 @@ type OverviewData struct {
 	ConsumptionCarryIn float64 `json:"consumptionCarryIn"` // 本月结转入（上月末结转来的额度，可能为负）
 	ConsumptionSpend   float64 `json:"consumptionSpend"`   // 本月消费桶已支出（含多来源明细中 bucket=consumption 部分）
 	ConsumptionRefund  float64 `json:"consumptionRefund"`  // 月末结转回流累计（仅已结束月份；本月未到月末不计入）
+	// 消费桶负债（历史超支尚未消化的部分）：上月末余额为负时，其中 50% 已通过
+	// carryIn 结转入本月扣减额度，剩余 50% 仍挂在消费桶（未分配），即「桶负债」。
+	ConsumptionOverspend float64 `json:"consumptionOverspend"` // 上月末超支总额（≤0；上月余额非负时为 0）
+	ConsumptionDebt      float64 `json:"consumptionDebt"`      // 当前尚未分配的消费桶负债（≤0；上月超支中未结转入本月的部分）
 
 	// 现金池（待支配）构成明细，供"剩余待支配"弹窗展示
 	// 校验口径自洽：CashPoolIncome − CashPoolTransfer − CashPoolExpense ≡ RemainingBudget
@@ -275,9 +279,9 @@ func (s *FinanceService) GetOverview(scope string, uid uint64, familyID *uint64)
 	// 均值随时间推移逐渐收敛到更精确的数值。
 	avgIncome := utils.Round2(annualIncome / 12.0)
 	alloc := Allocation{
-		MonthlyIncome:     monthlyIncome,
-		AvgMonthlyIncome:  avgIncome,
-		LoanRatio:         plan.LoanRatio,
+		MonthlyIncome:    monthlyIncome,
+		AvgMonthlyIncome: avgIncome,
+		LoanRatio:        plan.LoanRatio,
 		// 各桶「本月应分配」按**当月已到账工资**算：可消费金额是动态的，
 		// 实际到手多少就按比例分多少（月均只用于"还需多久"这类估算）。
 		Loan:              monthlyIncome * plan.LoanRatio,
@@ -433,49 +437,51 @@ func (s *FinanceService) GetOverview(scope string, uid uint64, familyID *uint64)
 	monthConsumableLeft := ledger.Balance
 
 	return &OverviewData{
-		TotalCash:           totalCash,
-		TotalHousingFund:    housingFund,
-		TotalWealthProduct:  wealthProduct,
-		SavingBalance:       saving,
-		InvestmentBalance:   investment,
-		EmergencyBalance:    emergency,
-		PensionBalance:      pension,
-		DailySpent:          monthDaily,
-		CumulativeIncome:    incomeSum,
-		CumulativeDaily:     cumulativeDaily,
-		EmergencyTarget:     plan.EmergencyTarget,
-		PensionTarget:       plan.PensionTarget,
-		EmergencyPct:        emergencyPct,
-		EmergencyMonthsLeft: emergencyMonthsLeft,
-		PensionPct:          pensionPct,
-		PensionMonthsLeft:   pensionMonthsLeft,
-		WorryFreePerBuy:     worryFree,
-		AnnualIncome:        annualIncome,
-		MonthlyConsumable:   alloc.Consumption,
-		MonthConsumableLeft: monthConsumableLeft,
-		ConsumptionBalance:  ledger.Balance,
-		ConsumptionAutoIn:   ledger.AutoIn,
-		ConsumptionCarryIn:  ledger.CarryIn,
-		ConsumptionSpend:    ledger.Spend,
-		ConsumptionRefund:   ledger.RefundSum,
-		SavingCarryOver:     0,
-		RemainingBudget:     remaining,
-		CashPoolIncome:      utils.Round2(incomeSum - nonSalaryIncome),
+		TotalCash:            totalCash,
+		TotalHousingFund:     housingFund,
+		TotalWealthProduct:   wealthProduct,
+		SavingBalance:        saving,
+		InvestmentBalance:    investment,
+		EmergencyBalance:     emergency,
+		PensionBalance:       pension,
+		DailySpent:           monthDaily,
+		CumulativeIncome:     incomeSum,
+		CumulativeDaily:      cumulativeDaily,
+		EmergencyTarget:      plan.EmergencyTarget,
+		PensionTarget:        plan.PensionTarget,
+		EmergencyPct:         emergencyPct,
+		EmergencyMonthsLeft:  emergencyMonthsLeft,
+		PensionPct:           pensionPct,
+		PensionMonthsLeft:    pensionMonthsLeft,
+		WorryFreePerBuy:      worryFree,
+		AnnualIncome:         annualIncome,
+		MonthlyConsumable:    alloc.Consumption,
+		MonthConsumableLeft:  monthConsumableLeft,
+		ConsumptionBalance:   ledger.Balance,
+		ConsumptionAutoIn:    ledger.AutoIn,
+		ConsumptionCarryIn:   ledger.CarryIn,
+		ConsumptionSpend:     ledger.Spend,
+		ConsumptionRefund:    ledger.RefundSum,
+		ConsumptionOverspend: ledger.OverspendTotal,
+		ConsumptionDebt:      ledger.DebtPending,
+		SavingCarryOver:      0,
+		RemainingBudget:      remaining,
+		CashPoolIncome:       utils.Round2(incomeSum - nonSalaryIncome),
 		// 累计分配进桶净额 = 存钱转账 + 消费额度自动入账 − 月末结转回流
-		CashPoolTransfer:     utils.Round2(totalTransfer),
-		CashPoolExpense:      utils.Round2(cumulativeExpense),
+		CashPoolTransfer:      utils.Round2(totalTransfer),
+		CashPoolExpense:       utils.Round2(cumulativeExpense),
 		CashPoolCarryIn:       utils.Round2(remaining - (mi - mt - me)),
 		CashPoolIncomeMonth:   utils.Round2(mi),
 		CashPoolTransferMonth: utils.Round2(mt),
 		CashPoolExpenseMonth:  utils.Round2(me),
-		FutureWealth:         wealthProduct, // 未来财富（仅未来利益折现，不含债务）
-		Allocation:           alloc,
-		TopPurchases:         top,
-		TotalWealth:          totalWealth,
-		TotalPending:         totalPending,
-		TotalProgressPct:     totalProgressPct,
-		TotalRemainingMonths: maxRemain,
-		EstimatedPayoffAt:    estimatedPayoffAt,
+		FutureWealth:          wealthProduct, // 未来财富（仅未来利益折现，不含债务）
+		Allocation:            alloc,
+		TopPurchases:          top,
+		TotalWealth:           totalWealth,
+		TotalPending:          totalPending,
+		TotalProgressPct:      totalProgressPct,
+		TotalRemainingMonths:  maxRemain,
+		EstimatedPayoffAt:     estimatedPayoffAt,
 	}, nil
 }
 
@@ -1059,6 +1065,9 @@ type ConsumptionLedger struct {
 	Spend     float64 // 本月消费桶已支出
 	AutoInSum float64 // 自动入账累计（含本月；视为从待支配转入的累计扣减）
 	RefundSum float64 // 月末结转回流累计 —— 仅已结束月份；本月未到月末尚未结转，不计入
+	// 消费桶负债：仅统计历史超支（上月月末余额<0 的部分），不含本月新发生的超支。
+	OverspendTotal float64 // 上月末超支总额（≤0）
+	DebtPending    float64 // 尚未分配的桶负债（≤0）：上月超支中未结转入本月的剩余部分
 }
 
 // occurredAmount 行聚合中间结构（occurred_at + amount）
@@ -1134,6 +1143,7 @@ func (s *FinanceService) consumptionLedger(scope string, uid uint64, familyID *u
 	carry := 0.0
 	autoInSum := 0.0
 	refundSum := 0.0
+	prevBal := 0.0 // 最近一个已结束月份的月末余额（= 上月末余额）
 	for m := first; !m.After(cur); m = m.AddDate(0, 1, 0) {
 		key := m.Format("2006-01")
 		autoIn := utils.Round2(salaryByMonth[key] * consumptionRatio)
@@ -1141,13 +1151,25 @@ func (s *FinanceService) consumptionLedger(scope string, uid uint64, familyID *u
 		bal := utils.Round2(autoIn + carry - spend)
 		if m.Equal(cur) {
 			// 当前月：只出中间量，不做月末结转（本月尚未结束）
+			// 消费桶负债：上月末余额为负时，只有 50% 通过 carryIn 结转入本月额度，
+			// 剩余 50%（未分配部分）= 上月末超支 − 本月已结转入（两者均为负）。
+			overspendTotal := 0.0
+			debtPending := 0.0
+			if prevBal < 0 {
+				pc := utils.ToCents(prevBal)
+				cc := utils.ToCents(carry)
+				overspendTotal = utils.FromCents(pc)
+				debtPending = utils.FromCents(pc - cc)
+			}
 			return ConsumptionLedger{
-				Balance:   bal,
-				AutoIn:    autoIn,
-				CarryIn:   utils.Round2(carry),
-				Spend:     spend,
-				AutoInSum: utils.Round2(autoInSum + autoIn),
-				RefundSum: utils.Round2(refundSum),
+				Balance:        bal,
+				AutoIn:         autoIn,
+				CarryIn:        utils.Round2(carry),
+				Spend:          spend,
+				AutoInSum:      utils.Round2(autoInSum + autoIn),
+				RefundSum:      utils.Round2(refundSum),
+				OverspendTotal: utils.Round2(overspendTotal),
+				DebtPending:    utils.Round2(debtPending),
 			}
 		}
 		// 已结束月份：月末结转
@@ -1167,6 +1189,7 @@ func (s *FinanceService) consumptionLedger(scope string, uid uint64, familyID *u
 				carry = 0 // 恰好平
 			}
 		}
+		prevBal = bal
 	}
 	return out
 }

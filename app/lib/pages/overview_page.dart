@@ -844,9 +844,22 @@ class _OverviewPageState extends State<OverviewPage>
             color: ov.consumptionCarryIn >= 0 ? Design.income : Design.expense),
         DetailRow('本月已支出', '- ${f.format(ov.consumptionSpend)}',
             color: Design.expense),
+        // 消费桶负债：上月末超支只有 50% 结转入本月扣减额度，剩下的一半
+        // 仍挂在消费桶上（未分配），单独列出来避免只看到「一半的负数」。
+        if (ov.consumptionOverspend < 0 || ov.consumptionDebt < 0) ...[
+          const DetailSectionTitle('消费桶负债'),
+          DetailRow('上月末超支', '- ${f.format(ov.consumptionOverspend.abs())}',
+              color: Design.expense),
+          DetailRow('本月已结转', '- ${f.format(ov.consumptionCarryIn.abs())}',
+              color: Design.expense),
+          DetailRow('当前桶负债（未分配）', '- ${f.format(ov.consumptionDebt.abs())}',
+              color: Design.expense),
+        ],
         const SizedBox(height: 12),
         const DetailNote(
-            '消费额度每月按比例自动入账，无需手动存钱；月末余额一半转入下月、一半回待支配，超支则全额结转扣减下月。'),
+            '消费额度每月按比例自动入账，无需手动存钱；月末结余一半转入下月、一半回待支配。'
+            '月末超支先按 50% 结转为下月负数、扣减下月额度，剩余 50% 记为消费桶负债（未分配），'
+            '后续每月继续按 50% 结转抵扣。'),
       ],
       primaryLabel: '去记账',
       onPrimary: () => _openTab(context, 2),

@@ -1,6 +1,7 @@
 package services
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -14,7 +15,7 @@ import (
 
 // 消费额度桶（consumption）按月推演测试。
 // 固定 now 做推演，避免用例随真实日期漂移；覆盖：
-// 自动入账=工资×比例 / 50/50 结转 / 超支全额负结转 / 跨月推演（含多来源支出）。
+// 自动入账=工资×比例 / 50/50 结转 / 超支 50% 负结转 + 未分配桶负债 / 跨月推演（含多来源支出）。
 
 func ledgerTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
@@ -150,6 +151,58 @@ func TestConsumptionOverspendHalfCarry(t *testing.T) {
 	}
 	if led.Balance != -350 {
 		t.Fatalf("当前余额 = %.2f，期望 -350.00", led.Balance)
+	}
+	// 消费桶负债：上月超支 -700，其中 50%（-350）已结转入本月，剩 -350 未分配
+	if led.OverspendTotal != -700 {
+		t.Fatalf("上月超支总额 = %.2f，期望 -700.00", led.OverspendTotal)
+	}
+	if led.DebtPending != -350 {
+		t.Fatalf("未分配桶负债 = %.2f，期望 -350.00", led.DebtPending)
+	}
+}
+
+// TestConsumptionDebtFieldsZeroWhenNoOverspend 上月无超支（结余/持平）时桶负债为 0
+func TestConsumptionDebtFieldsZeroWhenNoOverspend(t *testing.T) {
+	db := ledgerTestDB(t)
+	const uid = uint64(1)
+	now := time.Date(2026, 3, 15, 12, 0, 0, 0, time.Local)
+	ledgerInsertPlan(t, db, uid, 0.25)
+	// 2 月：自动 2500，支出 1000 → 月末结余 1500（不超支）
+	ledgerInsertTx(t, db, uid, models.TxTypeIncome, models.IncomeSalary, 10000,
+		time.Date(2026, 2, 10, 10, 0, 0, 0, time.Local), "", "")
+	ledgerInsertTx(t, db, uid, models.TxTypeExpense, models.ExpenseDaily, 1000,
+		time.Date(2026, 2, 12, 10, 0, 0, 0, time.Local), "consumption", "")
+
+	led := NewFinanceService(db).consumptionLedger(models.TxScopePersonal, uid, nil, now, 0.25)
+	if led.OverspendTotal != 0 || led.DebtPending != 0 {
+		t.Fatalf("上月结余时桶负债应为 0，实际 overspend=%.2f debt=%.2f", led.OverspendTotal, led.DebtPending)
+	}
+}
+
+// TestConsumptionDebtCentsSplit 奇数分超支：50% 结转按分截断，未分配部分补齐到分
+func TestConsumptionDebtCentsSplit(t *testing.T) {
+	db := ledgerTestDB(t)
+	const uid = uint64(1)
+	now := time.Date(2026, 3, 15, 12, 0, 0, 0, time.Local)
+	ledgerInsertPlan(t, db, uid, 0.25)
+	// 2 月：自动入账 2500，支出 2600.23 → 超支 -100.23
+	ledgerInsertTx(t, db, uid, models.TxTypeIncome, models.IncomeSalary, 10000,
+		time.Date(2026, 2, 10, 10, 0, 0, 0, time.Local), "", "")
+	ledgerInsertTx(t, db, uid, models.TxTypeExpense, models.ExpenseDaily, 2600.23,
+		time.Date(2026, 2, 12, 10, 0, 0, 0, time.Local), "consumption", "")
+
+	led := NewFinanceService(db).consumptionLedger(models.TxScopePersonal, uid, nil, now, 0.25)
+	if led.OverspendTotal != -100.23 {
+		t.Fatalf("上月超支总额 = %.2f，期望 -100.23", led.OverspendTotal)
+	}
+	if led.CarryIn != -50.11 {
+		t.Fatalf("本月结转入 = %.2f，期望 -50.11（-10023 分整除向零截断）", led.CarryIn)
+	}
+	if led.DebtPending != -50.12 {
+		t.Fatalf("未分配桶负债 = %.2f，期望 -50.12（补齐奇数分）", led.DebtPending)
+	}
+	if math.Abs((led.CarryIn+led.DebtPending)-led.OverspendTotal) > 1e-9 {
+		t.Fatalf("结转入 + 未分配 = %.2f，应与超支总额 %.2f 相等", led.CarryIn+led.DebtPending, led.OverspendTotal)
 	}
 }
 

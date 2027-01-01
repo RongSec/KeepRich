@@ -278,6 +278,9 @@ class OverviewData {
   final double consumptionCarryIn; // 本月结转入（上月结转，可能为负）
   final double consumptionSpend; // 本月消费桶已支出
   final double consumptionRefund; // 结转回待支配金额
+  // 消费桶负债：上月末超支中尚未结转入本月的部分（≤0）
+  final double consumptionOverspend; // 上月末超支总额（≤0）
+  final double consumptionDebt; // 当前桶负债（未分配，≤0）
 
   // 现金池（待支配）构成明细
   final double cashPoolIncome; // 累计进入待支配的收入（工资+意外+投资收益+过往存款）
@@ -341,6 +344,8 @@ class OverviewData {
     this.consumptionCarryIn = 0,
     this.consumptionSpend = 0,
     this.consumptionRefund = 0,
+    this.consumptionOverspend = 0,
+    this.consumptionDebt = 0,
     this.futureWealth = 0,
     this.totalWealth = 0,
     this.cumulativeIncome = 0,
@@ -378,6 +383,9 @@ class OverviewData {
         consumptionCarryIn: _parseNum(json['consumptionCarryIn']).toDouble(),
         consumptionSpend: _parseNum(json['consumptionSpend']).toDouble(),
         consumptionRefund: _parseNum(json['consumptionRefund']).toDouble(),
+        consumptionOverspend:
+            _parseNum(json['consumptionOverspend']).toDouble(),
+        consumptionDebt: _parseNum(json['consumptionDebt']).toDouble(),
         savingCarryOver: (json['savingCarryOver'] as num? ?? 0).toDouble(),
         remainingBudget: (json['remainingBudget'] as num? ?? 0).toDouble(),
         cashPoolIncome: (json['cashPoolIncome'] as num? ?? 0).toDouble(),

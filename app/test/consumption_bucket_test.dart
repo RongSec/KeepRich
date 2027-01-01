@@ -24,13 +24,20 @@ class _RealHttpOverrides extends HttpOverrides {}
 Map<String, dynamic> _overviewJson({
   double consumptionBalance = 300.5,
   double remainingBudget = 500,
+  double consumptionAutoIn = 800,
+  double consumptionCarryIn = -50,
+  double consumptionSpend = 449.5,
+  double consumptionOverspend = 0,
+  double consumptionDebt = 0,
 }) {
   return <String, dynamic>{
     'consumptionBalance': consumptionBalance,
-    'consumptionAutoIn': 800,
-    'consumptionCarryIn': -50,
-    'consumptionSpend': 449.5,
+    'consumptionAutoIn': consumptionAutoIn,
+    'consumptionCarryIn': consumptionCarryIn,
+    'consumptionSpend': consumptionSpend,
     'consumptionRefund': 120,
+    'consumptionOverspend': consumptionOverspend,
+    'consumptionDebt': consumptionDebt,
     'monthConsumableLeft': consumptionBalance,
     'remainingBudget': remainingBudget,
     'savingBalance': 1000,
@@ -121,6 +128,18 @@ void main() {
       expect(d.consumptionCarryIn, 0);
       expect(d.consumptionSpend, 449.5);
       expect(d.consumptionRefund, 0);
+      // 消费桶负债字段缺失也容错为 0
+      expect(d.consumptionOverspend, 0);
+      expect(d.consumptionDebt, 0);
+
+      final d2 = OverviewData.fromJson(<String, dynamic>{
+        'consumptionOverspend': '-5456.01',
+        'consumptionDebt': -2728.01,
+        'allocation': <String, dynamic>{},
+        'topPurchases': <dynamic>[],
+      });
+      expect(d2.consumptionOverspend, -5456.01);
+      expect(d2.consumptionDebt, -2728.01);
     });
 
     test('B3：所有支出类别都能以「消费额度」为来源', () {
@@ -364,6 +383,60 @@ void main() {
       // 用户口径：消费额度**不需要**单独卡片（首卡组已聚合剩余可消费/待支配）
       expect(find.text('消费额度'), findsNothing,
           reason: '消费额度不应有单独桶卡片');
+      await _burnPendingTimers(tester);
+    });
+
+    testWidgets('消费额度明细：显示当前桶负债（未分配的另一半超支）', (tester) async {
+      route = (req) async {
+        final path = req.uri.path;
+        if (path.endsWith('/overview/chart')) {
+          await _respond(req, _ok(<String, dynamic>{
+            'wealth': <dynamic>[],
+            'categoryPie': <dynamic>[],
+          }));
+          return;
+        }
+        if (path.endsWith('/overview')) {
+          await _respond(
+              req,
+              _ok(_overviewJson(
+                consumptionBalance: -2776.4,
+                consumptionAutoIn: 0,
+                consumptionCarryIn: -2728,
+                consumptionSpend: 48.4,
+                consumptionOverspend: -5456.01,
+                consumptionDebt: -2728.01,
+              )));
+          return;
+        }
+        await _respond(req, _ok(<String, dynamic>{}));
+      };
+
+      await tester.pumpWidget(const MaterialApp(home: OverviewPage()));
+      await _settle(tester);
+
+      // 点开「本月可消费」→ 消费额度明细弹窗
+      await tester.tap(find.text('本月可消费'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text('消费额度明细'), findsOneWidget);
+      expect(find.text('本月流水'), findsOneWidget);
+      // 消费桶负债：上月超支 -5456.01 = 本月已结转 -2728.00 + 当前桶负债（未分配）-2728.01
+      expect(find.text('消费桶负债'), findsOneWidget);
+      expect(find.text('上月末超支'), findsOneWidget);
+      expect(find.text('- 5,456.01'), findsOneWidget);
+      expect(find.text('本月已结转'), findsOneWidget);
+      // 「上月结转入」流水行与「本月已结转」负债拆分行各出现一次
+      expect(find.text('- 2,728.00'), findsNWidgets(2));
+      expect(find.text('当前桶负债（未分配）'), findsOneWidget);
+      expect(find.text('- 2,728.01'), findsOneWidget);
+      // 旧口径「超支全额结转」文案已移除
+      expect(find.textContaining('全额结转'), findsNothing);
+
+      await tester.tap(find.byTooltip('关闭'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
       await _burnPendingTimers(tester);
     });
   });
