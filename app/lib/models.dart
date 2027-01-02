@@ -272,14 +272,14 @@ class OverviewData {
   final double savingCarryOver;
   final double remainingBudget; // 剩余待支配（现金池 + 历史结转回流）
 
-  // 消费额度桶（v0.5.1）：每月按比例自动入账，月末按 50/50 结转
+  // 消费额度桶（v0.5.1）：每月按比例自动入账，月末把余额与消费负债桶合并后对半结转
   final double consumptionBalance; // 消费额度桶余额 = 剩余可消费
   final double consumptionAutoIn; // 本月自动入账
-  final double consumptionCarryIn; // 本月结转入（上月结转，可能为负）
+  final double consumptionCarryIn; // 本月结转入（上月结算分配，可能为负）
   final double consumptionSpend; // 本月消费桶已支出
   final double consumptionRefund; // 结转回待支配金额
-  // 消费桶负债：上月末超支中尚未结转入本月的部分（≤0）
-  final double consumptionOverspend; // 上月末超支总额（≤0）
+  // 消费桶负债：月初参与分配的总欠债 = 本月已结转 + 当前桶负债（未分配）
+  final double consumptionOverspend; // 月初累计消费欠债（≤0，无欠债时为 0）
   final double consumptionDebt; // 当前桶负债（未分配，≤0）
 
   // 现金池（待支配）构成明细

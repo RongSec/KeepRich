@@ -77,17 +77,19 @@ type OverviewData struct {
 
 	// 消费额度桶（consumption）——按月推演派生，不落库。
 	// 余额口径：bal(M) = autoIn(M) + carryIn(M) − spend(M)；
-	// 月末结转（已结束月份）：bal>0 → 下月 carryIn=bal×0.5、refund=bal×0.5（回流待支配）；
-	//                        bal≤0 → 下月 carryIn=bal×0.5（超支也只扣一半），refund=0。
+	// 月末结转（已结束月份）：把当月余额与消费负债桶合并为合计 total = bal + 负债桶，再对半分：
+	//   total > 0 → 下月 carryIn=total×0.5、refund=total×0.5（回流待支配），负债桶清零；
+	//   total ≤ 0 → 下月 carryIn=total×0.5（负数扣减下月额度），另一半留在消费负债桶，
+	//               下月月初再与当月余额合并参与分配。
 	ConsumptionBalance float64 `json:"consumptionBalance"` // 消费额度桶当前余额（= bal(当前月)），即「剩余可消费」
 	ConsumptionAutoIn  float64 `json:"consumptionAutoIn"`  // 本月自动入账 = 本月工资收入 × 计划消费比例（视为从待支配转入）
-	ConsumptionCarryIn float64 `json:"consumptionCarryIn"` // 本月结转入（上月末结转来的额度，可能为负）
+	ConsumptionCarryIn float64 `json:"consumptionCarryIn"` // 本月结转入（上月末结算分配给本月的额度，可能为负）
 	ConsumptionSpend   float64 `json:"consumptionSpend"`   // 本月消费桶已支出（含多来源明细中 bucket=consumption 部分）
 	ConsumptionRefund  float64 `json:"consumptionRefund"`  // 月末结转回流累计（仅已结束月份；本月未到月末不计入）
-	// 消费桶负债（历史超支尚未消化的部分）：上月末余额为负时，其中 50% 已通过
-	// carryIn 结转入本月扣减额度，剩余 50% 仍挂在消费桶（未分配），即「桶负债」。
-	ConsumptionOverspend float64 `json:"consumptionOverspend"` // 上月末超支总额（≤0；上月余额非负时为 0）
-	ConsumptionDebt      float64 `json:"consumptionDebt"`      // 当前尚未分配的消费桶负债（≤0；上月超支中未结转入本月的部分）
+	// 消费桶负债（历史超支尚未分配完的部分）：月末把余额与负债桶合并后对半分，
+	// 一半作为 carryIn 结转入本月扣减额度，另一半留在消费负债桶，下月月初继续参与合并分配。
+	ConsumptionOverspend float64 `json:"consumptionOverspend"` // 本月月初参与分配的累计欠债（≤0；= 本月结转入 + 消费负债桶，无欠债时为 0）
+	ConsumptionDebt      float64 `json:"consumptionDebt"`      // 消费负债桶当前余额（≤0；月初结算后留下、尚未分配的一半欠债）
 
 	// 现金池（待支配）构成明细，供"剩余待支配"弹窗展示
 	// 校验口径自洽：CashPoolIncome − CashPoolTransfer − CashPoolExpense ≡ RemainingBudget
@@ -1050,9 +1052,12 @@ func pickTargetID(scope string, uid uint64, familyID *uint64) uint64 {
 //   spend(M)   = 月份 M 内从 consumption 桶扣减的支出（含多来源 source_details 中
 //                bucket=consumption 的部分）；
 //   bal(M)     = autoIn(M) + carryIn(M) − spend(M)；
-//   bal(M) > 0（没花完）→ carryIn(M+1) = bal(M)×0.5（下月额度），refund(M) = bal(M)×0.5（回流待支配）；
-//   bal(M) ≤ 0（超支/恰好平）→ carryIn(M+1) = bal(M)×0.5（超支只扣一半），refund(M) = 0；
-//   carryIn(第一个月) = 0，从最早有交易的月份逐月推演到当前月。
+//   M 月末结算（已结束月份）：
+//     total(M) = bal(M) + 消费负债桶(M)（上月末留在桶里、尚未分配的那一半欠债，初始 0），
+//     total > 0 → carryIn(M+1) = total×0.5（下月额度），refund(M) = total×0.5（回流待支配），负债桶清零；
+//     total ≤ 0 → carryIn(M+1) = total×0.5（负数扣减下月额度），另一半留在负债桶，
+//                 M+1 月末再与当月余额合并后对半分配；
+//   carryIn(第一个月) = 0，负债桶初值 0，从最早有交易的月份逐月推演到当前月。
 //
 // 实时推演、不落库、不新增表（消费桶余额是派生量，快照兼容）。
 // 月份聚合一次查出后在 Go 里归月（不用数据库方言函数，MySQL/SQLite 通用），无 N+1。
@@ -1065,9 +1070,9 @@ type ConsumptionLedger struct {
 	Spend     float64 // 本月消费桶已支出
 	AutoInSum float64 // 自动入账累计（含本月；视为从待支配转入的累计扣减）
 	RefundSum float64 // 月末结转回流累计 —— 仅已结束月份；本月未到月末尚未结转，不计入
-	// 消费桶负债：仅统计历史超支（上月月末余额<0 的部分），不含本月新发生的超支。
-	OverspendTotal float64 // 上月末超支总额（≤0）
-	DebtPending    float64 // 尚未分配的桶负债（≤0）：上月超支中未结转入本月的剩余部分
+	// 消费桶负债：仅统计历史欠债（进入本月时参与分配的部分），不含本月新发生的超支。
+	OverspendTotal float64 // 本月月初参与分配的累计欠债（≤0 = 本月结转入 + 负债桶）
+	DebtPending    float64 // 消费负债桶当前余额（≤0）：月初结算后留在桶里、尚未分配的一半欠债
 }
 
 // occurredAmount 行聚合中间结构（occurred_at + amount）
@@ -1140,26 +1145,24 @@ func (s *FinanceService) consumptionLedger(scope string, uid uint64, familyID *u
 	cur := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, loc)
 	firstT := time.Unix(minAt, 0).In(loc)
 	first := time.Date(firstT.Year(), firstT.Month(), 1, 0, 0, 0, 0, loc)
-	carry := 0.0
+	carry := 0.0 // 本月结转入（上月月末结算时分配给本月的部分）
+	debt := 0.0  // 消费负债桶（上月月末结算后留在桶里的部分，≤0）
 	autoInSum := 0.0
 	refundSum := 0.0
-	prevBal := 0.0 // 最近一个已结束月份的月末余额（= 上月末余额）
 	for m := first; !m.After(cur); m = m.AddDate(0, 1, 0) {
 		key := m.Format("2006-01")
 		autoIn := utils.Round2(salaryByMonth[key] * consumptionRatio)
 		spend := utils.Round2(spendByMonth[key])
 		bal := utils.Round2(autoIn + carry - spend)
 		if m.Equal(cur) {
-			// 当前月：只出中间量，不做月末结转（本月尚未结束）
-			// 消费桶负债：上月末余额为负时，只有 50% 通过 carryIn 结转入本月额度，
-			// 剩余 50%（未分配部分）= 上月末超支 − 本月已结转入（两者均为负）。
-			overspendTotal := 0.0
-			debtPending := 0.0
-			if prevBal < 0 {
-				pc := utils.ToCents(prevBal)
-				cc := utils.ToCents(carry)
-				overspendTotal = utils.FromCents(pc)
-				debtPending = utils.FromCents(pc - cc)
+			// 当前月：只出中间量，不做月末结转（本月尚未结束）。
+			// 本月月初参与分配的累计欠债 = 本月结转入 + 消费负债桶（均为负）；
+			// 负债桶里是尚未分配的一半欠债，下月月初再与本月末余额合并分配。
+			overspendTotal := utils.Round2(carry + debt)
+			debtPending := utils.Round2(debt)
+			if overspendTotal >= 0 {
+				overspendTotal = 0
+				debtPending = 0
 			}
 			return ConsumptionLedger{
 				Balance:        bal,
@@ -1168,28 +1171,31 @@ func (s *FinanceService) consumptionLedger(scope string, uid uint64, familyID *u
 				Spend:          spend,
 				AutoInSum:      utils.Round2(autoInSum + autoIn),
 				RefundSum:      utils.Round2(refundSum),
-				OverspendTotal: utils.Round2(overspendTotal),
-				DebtPending:    utils.Round2(debtPending),
+				OverspendTotal: overspendTotal,
+				DebtPending:    debtPending,
 			}
 		}
-		// 已结束月份：月末结转
+		// 已结束月份：月末结算 —— 当月余额与消费负债桶合并成 total，再对半分
 		autoInSum += autoIn
-		if bal > 0 {
-			// 50/50：分为奇数时余下的 1 分进回流，保证 carry + refund = bal
-			balCents := utils.ToCents(bal)
-			carryCents := balCents / 2
+		total := utils.Round2(bal + debt)
+		totalCents := utils.ToCents(total)
+		if total > 0 {
+			// 结余：一半结转入下月、一半回流待支配（奇数分余下 1 分进回流，保证 carry + refund = total）
+			carryCents := totalCents / 2
 			carry = utils.FromCents(carryCents)
-			refundSum += utils.FromCents(balCents - carryCents)
+			refundSum += utils.FromCents(totalCents - carryCents)
+			debt = 0
+		} else if total < 0 {
+			// 欠债：一半结转入下月（负数扣减下月额度），另一半留在消费负债桶，
+			// 下月月初再与当月余额合并参与分配（不是免除）。
+			// Go 整数除法向零截断，余数（负数）留在负债桶，保证 carry + debt = total。
+			carryCents := totalCents / 2
+			carry = utils.FromCents(carryCents)
+			debt = utils.FromCents(totalCents - carryCents)
 		} else {
-			// 超支也只扣 50%：下月额度减半扣，另一半视作已消化，
-			// 避免一次超支把后面几个月额度压低。
-			if bal < 0 {
-				carry = utils.FromCents(utils.ToCents(bal) / 2)
-			} else {
-				carry = 0 // 恰好平
-			}
+			carry = 0
+			debt = 0
 		}
-		prevBal = bal
 	}
 	return out
 }

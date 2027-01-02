@@ -386,7 +386,7 @@ void main() {
       await _burnPendingTimers(tester);
     });
 
-    testWidgets('消费额度明细：显示当前桶负债（未分配的另一半超支）', (tester) async {
+    testWidgets('消费额度明细：显示累计消费欠债与未分配桶负债', (tester) async {
       route = (req) async {
         final path = req.uri.path;
         if (path.endsWith('/overview/chart')) {
@@ -400,12 +400,12 @@ void main() {
           await _respond(
               req,
               _ok(_overviewJson(
-                consumptionBalance: -2776.4,
+                consumptionBalance: -3082.46,
                 consumptionAutoIn: 0,
-                consumptionCarryIn: -2728,
-                consumptionSpend: 48.4,
-                consumptionOverspend: -5456.01,
-                consumptionDebt: -2728.01,
+                consumptionCarryIn: -2753.06,
+                consumptionSpend: 329.4,
+                consumptionOverspend: -5506.13,
+                consumptionDebt: -2753.07,
               )));
           return;
         }
@@ -422,16 +422,17 @@ void main() {
 
       expect(find.text('消费额度明细'), findsOneWidget);
       expect(find.text('本月流水'), findsOneWidget);
-      // 消费桶负债：上月超支 -5456.01 = 本月已结转 -2728.00 + 当前桶负债（未分配）-2728.01
+      // 消费桶负债：累计欠债 -5506.13 = 本月已结转 -2753.06 + 当前桶负债（未分配）-2753.07
       expect(find.text('消费桶负债'), findsOneWidget);
-      expect(find.text('上月末超支'), findsOneWidget);
-      expect(find.text('- 5,456.01'), findsOneWidget);
+      expect(find.text('累计消费欠债'), findsOneWidget);
+      expect(find.text('- 5,506.13'), findsOneWidget);
       expect(find.text('本月已结转'), findsOneWidget);
       // 「上月结转入」流水行与「本月已结转」负债拆分行各出现一次
-      expect(find.text('- 2,728.00'), findsNWidgets(2));
+      expect(find.text('- 2,753.06'), findsNWidgets(2));
       expect(find.text('当前桶负债（未分配）'), findsOneWidget);
-      expect(find.text('- 2,728.01'), findsOneWidget);
-      // 旧口径「超支全额结转」文案已移除
+      expect(find.text('- 2,753.07'), findsOneWidget);
+      // 旧口径文案已移除
+      expect(find.text('上月末超支'), findsNothing);
       expect(find.textContaining('全额结转'), findsNothing);
 
       await tester.tap(find.byTooltip('关闭'));

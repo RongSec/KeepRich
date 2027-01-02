@@ -206,6 +206,71 @@ func TestConsumptionDebtCentsSplit(t *testing.T) {
 	}
 }
 
+// TestConsumptionDebtBucketJoinsNextMonthSplit 消费负债桶参与下月月初结算：
+// 月末把「当月余额 + 消费负债桶」合并后对半分，未分配的一半不会消失。
+func TestConsumptionDebtBucketJoinsNextMonthSplit(t *testing.T) {
+	db := ledgerTestDB(t)
+	const uid = uint64(1)
+	now := time.Date(2026, 4, 15, 12, 0, 0, 0, time.Local)
+	ledgerInsertPlan(t, db, uid, 0.25)
+	// 2026-01：自动入账 2500，支出 3200 → 月末超支 -700
+	ledgerInsertTx(t, db, uid, models.TxTypeIncome, models.IncomeSalary, 10000,
+		time.Date(2026, 1, 10, 10, 0, 0, 0, time.Local), "", "")
+	ledgerInsertTx(t, db, uid, models.TxTypeExpense, models.ExpenseDaily, 3200,
+		time.Date(2026, 1, 12, 10, 0, 0, 0, time.Local), "consumption", "")
+	// 2026-02 月初：结转入 -350、负债桶 -350；2 月无收支 → 月末余额 -350
+	// 2026-02 月末：-350 + (-350) = -700 → 3 月结转入 -350、负债桶 -350
+	// 2026-03 同样无收支 → 4 月月初仍是结转入 -350、负债桶 -350（旧逻辑会衰减成 -175）
+	led := NewFinanceService(db).consumptionLedger(models.TxScopePersonal, uid, nil, now, 0.25)
+	if led.CarryIn != -350 {
+		t.Fatalf("本月结转入 = %.2f，期望 -350.00（余额与负债桶合并后对半）", led.CarryIn)
+	}
+	if led.Balance != -350 {
+		t.Fatalf("当前余额 = %.2f，期望 -350.00", led.Balance)
+	}
+	if led.OverspendTotal != -700 {
+		t.Fatalf("月初累计欠债 = %.2f，期望 -700.00", led.OverspendTotal)
+	}
+	if led.DebtPending != -350 {
+		t.Fatalf("消费负债桶 = %.2f，期望 -350.00", led.DebtPending)
+	}
+	if led.RefundSum != 0 {
+		t.Fatalf("结转回流累计 = %.2f，期望 0（欠债月份不回流）", led.RefundSum)
+	}
+}
+
+// TestConsumptionDebtBucketClearedBySurplus 余额与负债桶合并后转正：
+// 对半分，一半结转入下月、一半回流待支配，负债桶清零。
+func TestConsumptionDebtBucketClearedBySurplus(t *testing.T) {
+	db := ledgerTestDB(t)
+	const uid = uint64(1)
+	now := time.Date(2026, 3, 15, 12, 0, 0, 0, time.Local)
+	ledgerInsertPlan(t, db, uid, 0.25)
+	// 2026-01：超支 -700 → 2 月结转入 -350、负债桶 -350
+	ledgerInsertTx(t, db, uid, models.TxTypeIncome, models.IncomeSalary, 10000,
+		time.Date(2026, 1, 10, 10, 0, 0, 0, time.Local), "", "")
+	ledgerInsertTx(t, db, uid, models.TxTypeExpense, models.ExpenseDaily, 3200,
+		time.Date(2026, 1, 12, 10, 0, 0, 0, time.Local), "consumption", "")
+	// 2026-02：工资 10000 → 自动入账 2500，无支出 → 月末余额 = 2500 - 350 = 2150
+	// 合并负债桶：2150 + (-350) = 1800 → 3 月结转入 900、回流 900、负债桶清零
+	ledgerInsertTx(t, db, uid, models.TxTypeIncome, models.IncomeSalary, 10000,
+		time.Date(2026, 2, 10, 10, 0, 0, 0, time.Local), "", "")
+
+	led := NewFinanceService(db).consumptionLedger(models.TxScopePersonal, uid, nil, now, 0.25)
+	if led.CarryIn != 900 {
+		t.Fatalf("本月结转入 = %.2f，期望 900.00（(2150 − 350) × 0.5）", led.CarryIn)
+	}
+	if led.Balance != 900 {
+		t.Fatalf("当前余额 = %.2f，期望 900.00", led.Balance)
+	}
+	if led.RefundSum != 900 {
+		t.Fatalf("结转回流累计 = %.2f，期望 900.00", led.RefundSum)
+	}
+	if led.OverspendTotal != 0 || led.DebtPending != 0 {
+		t.Fatalf("负债清零后两个负债字段应为 0，实际 overspend=%.2f debt=%.2f", led.OverspendTotal, led.DebtPending)
+	}
+}
+
 // TestConsumptionCrossMonthDerivation 跨月推演（两个月连续）+ 多来源支出归月
 func TestConsumptionCrossMonthDerivation(t *testing.T) {
 	db := ledgerTestDB(t)
